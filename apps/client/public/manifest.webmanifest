@@ -1,0 +1,21 @@
+{
+  "name": "Mechfolio",
+  "short_name": "Mechfolio",
+  "description": "Garage workshop workspace for staff.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F6F5",
+  "theme_color": "#166534",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/og-image.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

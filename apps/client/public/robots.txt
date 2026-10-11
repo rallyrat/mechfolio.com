@@ -1,0 +1,11 @@
+# Mechfolio is a private staff workspace — do not index.
+User-agent: *
+Disallow: /
+
+# Auth/invite URLs must never be crawled.
+User-agent: *
+Disallow: /login
+Disallow: /accept-invitation
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /api

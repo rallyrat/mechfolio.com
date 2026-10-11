@@ -1,0 +1,230 @@
+export type UserRole = 'developer' | 'user';
+
+export type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+};
+
+export type ServiceEmailPreference = 'enabled' | 'disabled';
+
+export type Client = {
+  id: number;
+  first_name: string;
+  surname: string;
+  address: string | null;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  service_email_preference: ServiceEmailPreference;
+  archived_at: string | null;
+  version: number;
+  created_at?: string;
+  updated_at?: string;
+  vehicles?: Vehicle[];
+};
+
+export type OdometerUnit = 'km' | 'mi';
+
+export type NextServiceStatus = 'none' | 'upcoming' | 'due_soon' | 'overdue';
+
+export type JobType = 'service' | 'repair' | 'inspection' | 'other';
+export type JobStatus = 'draft' | 'in_progress' | 'completed' | 'cancelled';
+
+export type VehicleActiveJob = {
+  id: number;
+  status: JobStatus;
+  type: JobType;
+};
+
+export type Vehicle = {
+  id: number;
+  client_id: number;
+  plate_display: string;
+  plate_normalized: string;
+  make: string;
+  model: string;
+  body_type: string | null;
+  year: number | null;
+  vin: string | null;
+  odometer_value: number;
+  odometer_unit: OdometerUnit;
+  notes: string | null;
+  archived_at: string | null;
+  version: number;
+  client?: Client;
+  service_schedule?: ServiceSchedule | null;
+  work_jobs?: WorkJob[];
+  /** Present on search / recent payloads */
+  active_job?: VehicleActiveJob | null;
+  open_job_count?: number;
+  has_draft_job?: boolean;
+  next_service_status?: NextServiceStatus;
+  next_service_label?: string | null;
+};
+
+export type ServiceSchedule = {
+  id: number;
+  vehicle_id: number;
+  next_due_on: string | null;
+  interval_months: number | null;
+  last_service_job_id: number | null;
+  override_reason: string | null;
+  revision: number;
+};
+
+export type WorkJob = {
+  id: number;
+  vehicle_id: number;
+  client_id: number;
+  type: JobType;
+  performed_on: string;
+  mileage: number | null;
+  mileage_unit: OdometerUnit | null;
+  assigned_to: number | null;
+  reported_issue: string | null;
+  notes: string | null;
+  status: JobStatus;
+  cancel_reason: string | null;
+  resets_service_schedule: boolean;
+  completed_at: string | null;
+  version: number;
+  vehicle?: Vehicle;
+  client?: Client;
+  checklist_items?: JobChecklistItem[];
+  parts?: JobPart[];
+};
+
+export type ChecklistItemStatus = 'pending' | 'completed' | 'not_applicable';
+
+export type JobChecklistItem = {
+  id: number;
+  work_job_id: number;
+  label: string;
+  status: ChecklistItemStatus;
+  notes: string | null;
+  completed_by: number | null;
+  completed_at: string | null;
+  position: number;
+  is_custom: boolean;
+};
+
+export type JobPart = {
+  id: number;
+  work_job_id: number;
+  description: string;
+  quantity: number;
+};
+
+export type ReminderDeliveryStatus =
+  | 'pending'
+  | 'claimed'
+  | 'accepted'
+  | 'failed'
+  | 'needs_attention'
+  | 'cancelled';
+
+export type ReminderDelivery = {
+  id: number;
+  service_schedule_id: number;
+  vehicle_id: number;
+  client_id: number;
+  recipient_email: string | null;
+  due_on: string;
+  scheduled_send_on: string;
+  status: ReminderDeliveryStatus;
+  claimed_at: string | null;
+  sent_at: string | null;
+  failure_reason: string | null;
+  vehicle?: Vehicle;
+  client?: Client;
+};
+
+export type AttachmentCategory =
+  | 'logbook'
+  | 'licence'
+  | 'vehicle_photo'
+  | 'work_photo'
+  | 'other';
+
+export type Attachment = {
+  id: number;
+  attachable_type: string;
+  attachable_id: number;
+  category: AttachmentCategory;
+  original_name: string;
+  mime: string;
+  size: number;
+  caption: string | null;
+  created_at: string;
+};
+
+export type GarageSettings = {
+  id: number;
+  garage_name: string;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  reminder_copy_enabled: boolean;
+  reminder_copy_email: string | null;
+  default_service_interval_months: number;
+  reminder_lead_days: number;
+  odometer_unit: OdometerUnit;
+  vin_override_enabled: boolean;
+  version: number;
+};
+
+export type ChecklistTemplateItem = {
+  id: number;
+  checklist_template_id: number;
+  label: string;
+  position: number;
+  is_required: boolean;
+};
+
+export type ChecklistTemplate = {
+  id: number;
+  name: string;
+  is_active: boolean;
+  version: number;
+  items?: ChecklistTemplateItem[];
+};
+
+export type Invitation = {
+  id: number;
+  email: string;
+  name: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+};
+
+export type SearchResult = {
+  clients: Client[];
+  vehicles: Vehicle[];
+  recent_vehicles: Vehicle[];
+  looks_like_plate?: boolean;
+  suggested_plate?: string;
+};
+
+export type Paginated<T> = {
+  data: T[];
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+};
+
+export type ApiEnvelope<T> = {
+  data: T;
+  meta?: Record<string, unknown>;
+};
+
+export type ApiErrorBody = {
+  message: string;
+  errors?: Record<string, string[]>;
+  code?: string;
+};
