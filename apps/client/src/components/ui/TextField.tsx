@@ -16,9 +16,10 @@ type Props = TextInputProps & {
   hint?: string;
 };
 
-export function TextField({ label, error, hint, style, ...rest }: Props) {
+export function TextField({ label, error, hint, style, testID, ...rest }: Props) {
   const { colors } = useTheme();
   const inputId = rest.nativeID ?? label.replace(/\s+/g, '-').toLowerCase();
+  const resolvedTestId = testID ?? `field-${inputId}`;
 
   return (
     <View style={styles.wrap}>
@@ -26,6 +27,7 @@ export function TextField({ label, error, hint, style, ...rest }: Props) {
         {label}
       </Text>
       <TextInput
+        testID={resolvedTestId}
         accessibilityLabel={label}
         aria-labelledby={`${inputId}-label`}
         placeholderTextColor={colors.mutedText}

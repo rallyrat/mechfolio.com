@@ -27,10 +27,12 @@ export function Button({
   disabled,
   icon,
   style,
+  testID,
   ...rest
 }: Props) {
   const { colors } = useTheme();
   const isDisabled = disabled || loading;
+  const resolvedTestId = testID ?? `btn-${label.replace(/\s+/g, '-').toLowerCase()}`;
 
   const variantStyle: ViewStyle =
     variant === 'primary'
@@ -50,6 +52,7 @@ export function Button({
 
   return (
     <Pressable
+      testID={resolvedTestId}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={isDisabled}

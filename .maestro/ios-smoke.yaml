@@ -1,0 +1,105 @@
+appId: host.exp.Exponent
+name: Mechfolio iOS smoke
+---
+- launchApp:
+    clearState: false
+- openLink: exp://127.0.0.1:8081
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- runFlow:
+    when:
+      visible: "Sign in"
+    commands:
+      - tapOn:
+          text: "Email"
+          index: 1
+      - eraseText
+      - inputText: "developer@mechfolio.local"
+      - tapOn:
+          text: "Password"
+          index: 1
+      - eraseText
+      - inputText: "ChangeMeNow123!"
+      - hideKeyboard
+      - tapOn: "Sign in"
+- runFlow:
+    when:
+      visible: "Save Password?"
+    commands:
+      - tapOn: "Not Now"
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - tapOn: "Not Now"
+- extendedWaitUntil:
+    visible: "Find a vehicle or client to start work."
+    timeout: 45000
+- assertVisible: "Search"
+- takeScreenshot: search-home
+- tapOn: "Jobs, tab, 2 of 6"
+- extendedWaitUntil:
+    visible: "Active and recent workshop jobs."
+    timeout: 20000
+- takeScreenshot: jobs
+- tapOn: "Reminders, tab, 3 of 6"
+- extendedWaitUntil:
+    visible: "Service emails scheduled for clients."
+    timeout: 20000
+- takeScreenshot: reminders
+- tapOn: "More, tab, 4 of 6"
+- extendedWaitUntil:
+    visible: "Sign out"
+    timeout: 20000
+- assertVisible: "Account"
+- takeScreenshot: more
+- tapOn: "Search, tab, 1 of 6"
+- extendedWaitUntil:
+    visible: "Add client"
+    timeout: 20000
+- tapOn: "Add client"
+- extendedWaitUntil:
+    visible: "Save client"
+    timeout: 20000
+- tapOn:
+    text: "First name"
+    index: 1
+- inputText: "Sim"
+- tapOn:
+    text: "Surname"
+    index: 1
+- inputText: "Tester"
+- scrollUntilVisible:
+    element: "Phone"
+    direction: DOWN
+- tapOn:
+    text: "Phone"
+    index: 1
+- inputText: "+35699001122"
+- tapOn:
+    text: "Email"
+    index: 1
+- inputText: "sim.tester@example.com"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Save client"
+    direction: DOWN
+- tapOn: "Save client"
+- extendedWaitUntil:
+    visible: "Sim Tester"
+    timeout: 25000
+- takeScreenshot: client-created
+- tapOn: "Search, tab, 1 of 6"
+- extendedWaitUntil:
+    visible: "Add vehicle"
+    timeout: 20000
+- tapOn: "Add vehicle"
+- extendedWaitUntil:
+    visible: "Plate"
+    timeout: 20000
+- takeScreenshot: add-vehicle
+- tapOn: "Cancel"
+- takeScreenshot: final
