@@ -115,54 +115,65 @@ export function AppShell() {
   return (
     <>
       {seo}
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.mutedText,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          paddingBottom: insets.bottom,
-          height: 56 + insets.bottom,
-        },
-        tabBarLabelStyle: {
-          fontFamily: fontFamily.medium,
-          fontSize: typography.caption,
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="search"
-        options={{
-          title: 'Search',
-          tabBarIcon: ({ color }) => <MagnifyingGlass size={28} color={String(color)} />,
-        }}
-      />
-      <Tabs.Screen
-        name="jobs"
-        options={{
-          title: 'Jobs',
-          tabBarIcon: ({ color }) => <ListChecks size={28} color={String(color)} />,
-        }}
-      />
-      <Tabs.Screen
-        name="reminders"
-        options={{
-          title: 'Reminders',
-          tabBarIcon: ({ color }) => <Bell size={28} color={String(color)} />,
-        }}
-      />
-      <Tabs.Screen
-        name="more"
-        options={{
-          title: 'More',
-          tabBarIcon: ({ color }) => <SquaresFour size={28} color={String(color)} />,
-        }}
-      />
-      <Tabs.Screen name="clients" options={{ href: null }} />
-      <Tabs.Screen name="vehicles" options={{ href: null }} />
-    </Tabs>
+      <View
+        style={[
+          styles.phoneRoot,
+          {
+            backgroundColor: colors.background,
+            // Clear status bar / Dynamic Island / notch on native phones.
+            paddingTop: insets.top,
+          },
+        ]}
+      >
+        <Tabs
+          screenOptions={{
+            headerShown: false,
+            tabBarActiveTintColor: colors.accent,
+            tabBarInactiveTintColor: colors.mutedText,
+            tabBarStyle: {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+              paddingBottom: insets.bottom,
+              height: 56 + insets.bottom,
+            },
+            tabBarLabelStyle: {
+              fontFamily: fontFamily.medium,
+              fontSize: typography.caption,
+            },
+          }}
+        >
+          <Tabs.Screen
+            name="search"
+            options={{
+              title: 'Search',
+              tabBarIcon: ({ color }) => <MagnifyingGlass size={28} color={String(color)} />,
+            }}
+          />
+          <Tabs.Screen
+            name="jobs"
+            options={{
+              title: 'Jobs',
+              tabBarIcon: ({ color }) => <ListChecks size={28} color={String(color)} />,
+            }}
+          />
+          <Tabs.Screen
+            name="reminders"
+            options={{
+              title: 'Reminders',
+              tabBarIcon: ({ color }) => <Bell size={28} color={String(color)} />,
+            }}
+          />
+          <Tabs.Screen
+            name="more"
+            options={{
+              title: 'More',
+              tabBarIcon: ({ color }) => <SquaresFour size={28} color={String(color)} />,
+            }}
+          />
+          <Tabs.Screen name="clients" options={{ href: null }} />
+          <Tabs.Screen name="vehicles" options={{ href: null }} />
+        </Tabs>
+      </View>
     </>
   );
 }
@@ -171,6 +182,9 @@ const styles = StyleSheet.create({
   desktopRoot: {
     flex: 1,
     flexDirection: 'row',
+  },
+  phoneRoot: {
+    flex: 1,
   },
   sidebar: {
     width: 220,
