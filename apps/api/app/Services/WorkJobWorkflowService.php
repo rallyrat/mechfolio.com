@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ChecklistItemStatus;
+use App\Enums\JobStatus;
+use App\Enums\JobType;
+use App\Enums\ServiceEmailPreference;
+use App\Models\ChecklistTemplate;
+use App\Models\GarageSettings;
+use App\Models\JobChecklistItem;
+use App\Models\User;
+use App\Models\WorkJob;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+final class WorkJobWorkflowService
+{
+    public function __construct(
+        private readonly MileageService $mileageService,
+        private readonly ServiceScheduleService $scheduleService,
+        private readonly ReminderDispatchService $reminderDispatchService,
+        private readonly AuditService $auditService,
+    ) {}
+
+    public function seedChecklistFromTemplate(WorkJob $job): void
+    {
+        if ($job->checklistItems()->exists()) {
+            return;
+        }
+
+        $template = ChecklistTemplate::query()->where('is_active', true)->with('items')->first();
+        if ($template === null) {
+            return;
+        }
+
+        foreach ($template->items as $index => $item) {
+            JobChecklistItem::query()->create([
+                'work_job_id' => $job->id,
+                'label' => $item->label,
+                'status' => ChecklistItemStatus::Pending,
+                'position' => $item->position ?: $index,
+                'is_custom' => false,
+            ]);
+        }
+    }
+
+    /**
+     * @param  array{acknowledge_unresolved?: bool, acknowledge_reason?: string|null, resets_service_schedule?: bool|null}  $options
+     */
+    public function complete(WorkJob $job, User $actor, array $options = []): WorkJob
+    {
+        if ($job->status === JobStatus::Completed) {
+            throw new InvalidArgumentException('Job is already completed.');
+        }
+        if ($job->status === JobStatus::Cancelled) {
+            throw new InvalidArgumentException('Cancelled jobs cannot be completed.');
+        }
+
+        $pending = $job->checklistItems()
+            ->where('status', ChecklistItemStatus::Pending)
+            ->count();
+
+        if ($pending > 0) {
+            if (! ($options['acknowledge_unresolved'] ?? false)) {
+                throw new InvalidArgumentException(
+                    "{$pending} checklist item(s) are still pending. Resolve them or acknowledge with a reason."
+                );
+            }
+            $reason = trim((string) ($options['acknowledge_reason'] ?? ''));
+            if ($reason === '') {
+                throw new InvalidArgumentException('Provide a reason when acknowledging unresolved checklist items.');
+            }
+        }
+
+        return DB::transaction(function () use ($job, $actor, $options, $pending) {
+            $vehicle = $job->vehicle()->lockForUpdate()->firstOrFail();
+            $latestJob = WorkJob::query()
+                ->where('vehicle_id', $vehicle->id)
+                ->where('status', JobStatus::Completed)
+                ->where('id', '!=', $job->id)
+                ->orderByDesc('performed_on')
+                ->first();
+
+            $mileage = $this->mileageService->resolveForJob(
+                $vehicle,
+                $job->mileage,
+                $job->mileage_unit,
+                $job->performed_on,
+                $latestJob?->performed_on,
+                $latestJob?->mileage,
+                $options['mileage_correction_reason'] ?? null,
+            );
+
+            $this->mileageService->applyToVehicle(
+                $vehicle,
+                $mileage['value'],
+                $mileage['unit'],
+                $mileage['reason'] !== null,
+            );
+            $vehicle->save();
+
+            if (array_key_exists('resets_service_schedule', $options) && $options['resets_service_schedule'] !== null) {
+                $job->resets_service_schedule = (bool) $options['resets_service_schedule'];
+            }
+
+            $job->status = JobStatus::Completed;
+            $job->completed_at = now();
+            $job->save();
+
+            if ($pending > 0) {
+                $this->auditService->record(
+                    $actor,
+                    'work_job.checklist_acknowledged',
+                    $job,
+                    (string) $options['acknowledge_reason'],
+                );
+            }
+
+            if ($job->type === JobType::Service && $job->resets_service_schedule) {
+                $settings = GarageSettings::current();
+                $schedule = $this->scheduleService->upsertFromCompletedServiceJob($job, $settings);
+                $client = $job->client;
+                if ($client->email && $client->service_email_preference !== ServiceEmailPreference::Disabled) {
+                    $this->reminderDispatchService->enqueueForSchedule($schedule, $client, $client->email);
+                }
+            }
+
+            $this->auditService->record($actor, 'work_job.completed', $job);
+
+            return $job->fresh(['checklistItems', 'parts', 'vehicle', 'client', 'vehicle.serviceSchedule']);
+        });
+    }
+
+    public function developerAmend(WorkJob $job, User $actor, array $changes, string $reason): WorkJob
+    {
+        if (! $actor->isDeveloper()) {
+            throw new InvalidArgumentException('Only developers can amend completed jobs.');
+        }
+
+        $before = $job->only(['mileage', 'performed_on', 'notes', 'version']);
+
+        return DB::transaction(function () use ($job, $actor, $changes, $reason, $before) {
+            if (isset($changes['mileage'])) {
+                $vehicle = $job->vehicle;
+                if ((int) $changes['mileage'] < (int) $vehicle->odometer_value) {
+                    $vehicle->odometer_value = (int) $changes['mileage'];
+                    $vehicle->save();
+                }
+                $job->mileage = (int) $changes['mileage'];
+            }
+            if (isset($changes['performed_on'])) {
+                $job->performed_on = $changes['performed_on'];
+            }
+            if (array_key_exists('notes', $changes)) {
+                $job->notes = $changes['notes'];
+            }
+            $job->version = (int) $job->version + 1;
+            $job->save();
+
+            $this->auditService->record($actor, 'work_job.amended', $job, $reason, $before, $job->only(['mileage', 'performed_on', 'notes', 'version']));
+
+            return $job->fresh();
+        });
+    }
+}

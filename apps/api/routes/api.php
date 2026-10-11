@@ -1,0 +1,72 @@
+<?php
+
+use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AttachmentController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ChecklistTemplateController;
+use App\Http\Controllers\Api\ClientController;
+use App\Http\Controllers\Api\GarageSettingsController;
+use App\Http\Controllers\Api\InvitationController;
+use App\Http\Controllers\Api\ReminderController;
+use App\Http\Controllers\Api\SearchController;
+use App\Http\Controllers\Api\UserManagementController;
+use App\Http\Controllers\Api\VehicleController;
+use App\Http\Controllers\Api\WorkJobController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('auth')->group(function () {
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+});
+
+Route::get('invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:20,1');
+Route::post('invitations/accept', [InvitationController::class, 'accept'])->middleware('throttle:10,1');
+
+Route::middleware(['auth:sanctum', 'active'])->group(function () {
+    Route::post('auth/logout', [AuthController::class, 'logout']);
+
+    Route::get('account', [AccountController::class, 'show']);
+    Route::patch('account', [AccountController::class, 'update']);
+
+    Route::get('search', SearchController::class);
+
+    Route::apiResource('clients', ClientController::class)->except(['destroy']);
+    Route::post('clients/{client}/archive', [ClientController::class, 'archive']);
+
+    Route::apiResource('vehicles', VehicleController::class)->except(['destroy']);
+    Route::post('vehicles/{vehicle}/transfer', [VehicleController::class, 'transfer']);
+
+    Route::apiResource('work-jobs', WorkJobController::class)->except(['destroy']);
+    Route::patch('work-jobs/{workJob}/checklist-items/{item}', [WorkJobController::class, 'updateChecklistItem']);
+    Route::post('work-jobs/{workJob}/checklist-items', [WorkJobController::class, 'addChecklistItem']);
+    Route::post('work-jobs/{workJob}/parts', [WorkJobController::class, 'addPart']);
+    Route::delete('work-jobs/{workJob}/parts/{part}', [WorkJobController::class, 'removePart']);
+    Route::post('work-jobs/{workJob}/complete', [WorkJobController::class, 'complete']);
+    Route::post('work-jobs/{workJob}/amend', [WorkJobController::class, 'amend']);
+
+    Route::get('attachments', [AttachmentController::class, 'index']);
+    Route::post('attachments', [AttachmentController::class, 'store']);
+    Route::get('attachments/{attachment}', [AttachmentController::class, 'show']);
+    Route::get('attachments/{attachment}/download', [AttachmentController::class, 'download']);
+    Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy']);
+
+    Route::get('reminders', [ReminderController::class, 'index']);
+    Route::get('reminders/{reminderDelivery}/preview', [ReminderController::class, 'preview']);
+
+    Route::get('garage-settings', [GarageSettingsController::class, 'show']);
+    Route::patch('garage-settings', [GarageSettingsController::class, 'update']);
+
+    Route::get('checklist-templates', [ChecklistTemplateController::class, 'index']);
+    Route::post('checklist-templates', [ChecklistTemplateController::class, 'store']);
+    Route::patch('checklist-templates/{checklistTemplate}', [ChecklistTemplateController::class, 'update']);
+
+    Route::get('users', [UserManagementController::class, 'index']);
+    Route::post('users/{user}/deactivate', [UserManagementController::class, 'deactivate']);
+    Route::post('users/{user}/reactivate', [UserManagementController::class, 'reactivate']);
+
+    Route::get('invitations', [InvitationController::class, 'index']);
+    Route::post('invitations', [InvitationController::class, 'store']);
+    Route::post('invitations/{invitation}/resend', [InvitationController::class, 'resend']);
+    Route::post('invitations/{invitation}/revoke', [InvitationController::class, 'revoke']);
+});

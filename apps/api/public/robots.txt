@@ -1,0 +1,3 @@
+# Mechfolio API — private staff backend; do not index.
+User-agent: *
+Disallow: /
