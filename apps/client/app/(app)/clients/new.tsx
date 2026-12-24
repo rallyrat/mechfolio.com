@@ -11,10 +11,11 @@ import { optional, useForm } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 import { clientDisplayName } from '@/src/utils/format';
+import { searchTextFor } from '@/src/utils/searchText';
 
 /** What someone typed into search lands in the right field: a number, an email, or a name. */
-function fromHint(hint: string | undefined) {
-  const h = hint?.trim() ?? '';
+function fromSearch(text: string | undefined) {
+  const h = text?.trim() ?? '';
   if (!h) return emptyClient;
   if (h.includes('@')) return { ...emptyClient, email: h };
   if (/^[+\d][\d\s()-]{4,}$/.test(h)) return { ...emptyClient, phone: h };
@@ -23,12 +24,13 @@ function fromHint(hint: string | undefined) {
 }
 
 export default function NewClientScreen() {
-  const { hint, then, plate } = useLocalSearchParams<{ hint?: string; then?: string; plate?: string }>();
+  const { search, then } = useLocalSearchParams<{ search?: string; then?: string }>();
+  const forVehicle = then === 'vehicle' || then === 'vehicle-for-job';
   const router = useRouter();
   const toast = useToast();
   const goBack = useGoBack('/clients');
   const [saving, setSaving] = useState(false);
-  const form = useForm(fromHint(hint));
+  const form = useForm(fromSearch(searchTextFor(search)));
   const { values, check, fail, error, dirty } = form;
   const { dialog, release } = useUnsavedChanges(dirty);
 
@@ -47,8 +49,11 @@ export default function NewClientScreen() {
       });
       toast.success(`${clientDisplayName(client)} added.`);
       release(() =>
-        then === 'vehicle'
-          ? router.replace({ pathname: '/vehicles/new', params: { client_id: String(client.id), ...(plate ? { plate } : {}) } })
+        forVehicle
+          ? router.dismissTo({
+              pathname: '/vehicles/new',
+              params: { client_id: String(client.id), ...(then === 'vehicle-for-job' ? { then: 'job' } : {}) },
+            })
           : router.replace(`/clients/${client.id}`),
       );
     } catch (e) {
@@ -63,7 +68,7 @@ export default function NewClientScreen() {
       width="form"
       overlay={dialog}
       notice={error ? <Notice tone="error">{error}</Notice> : undefined}
-      footer={<FormFooter label={then === 'vehicle' ? 'Save and add vehicle' : 'Save client'} onSave={save} onCancel={goBack} saving={saving} />}
+      footer={<FormFooter label={forVehicle ? 'Save and return to vehicle' : 'Save client'} onSave={save} onCancel={goBack} saving={saving} />}
     >
       <ScreenHeader title="Add client" trail={[{ label: 'Clients', href: '/clients' }]} />
       <ClientFields form={form} />

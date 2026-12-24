@@ -14,9 +14,11 @@ import { checkVehicle, createPayload, emptyVehicle, vehicleAlias, VehicleFields 
 import { useForm } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
+import { keepSearchText } from '@/src/utils/searchText';
 
 export default function NewVehicleScreen() {
-  const { client_id, plate } = useLocalSearchParams<{ client_id?: string; plate?: string }>();
+  const { client_id, plate, then } = useLocalSearchParams<{ client_id?: string; plate?: string; then?: string }>();
+  const forJob = then === 'job';
   const router = useRouter();
   const toast = useToast();
   const goBack = useGoBack('/vehicles');
@@ -27,10 +29,16 @@ export default function NewVehicleScreen() {
   const { values, check, fail, error, dirty } = form;
   const { dialog, release } = useUnsavedChanges(dirty);
 
-  // Arriving from a client: fill in the owner. If that fails, the picker still works.
+  // Arriving from a client, or back from adding one: fill in the owner. If that fails, the picker still works.
   useEffect(() => {
     const id = Number(client_id);
-    if (id) getClient(id).then(setClient).catch(() => {});
+    if (!id) return;
+    getClient(id)
+      .then((c) => {
+        setClient(c);
+        setClientError(undefined);
+      })
+      .catch(() => {});
   }, [client_id]);
 
   const save = async () => {
@@ -41,7 +49,11 @@ export default function NewVehicleScreen() {
     try {
       const vehicle = await createVehicle({ client_id: client.id, ...createPayload(values) });
       toast.success(`${vehicle.plate_display} added.`);
-      release(() => router.replace(`/vehicles/${vehicle.id}`));
+      release(() =>
+        forJob
+          ? router.dismissTo({ pathname: '/jobs/new', params: { vehicle_id: String(vehicle.id) } })
+          : router.replace(`/vehicles/${vehicle.id}`),
+      );
     } catch (e) {
       fail(e, 'The vehicle wasn’t saved.', vehicleAlias);
     } finally {
@@ -54,7 +66,7 @@ export default function NewVehicleScreen() {
       width="form"
       overlay={dialog}
       notice={error || clientError ? <Notice tone="error">{error ?? clientError}</Notice> : undefined}
-      footer={<FormFooter label="Save vehicle" onSave={save} onCancel={goBack} saving={saving} />}
+      footer={<FormFooter label={forJob ? 'Save and return to job' : 'Save vehicle'} onSave={save} onCancel={goBack} saving={saving} />}
     >
       <ScreenHeader title="Add vehicle" trail={[{ label: 'Vehicles', href: '/vehicles' }]} />
       <Section title="Owner">
@@ -69,9 +81,10 @@ export default function NewVehicleScreen() {
             }}
             error={clientError}
             onCreate={(hint) =>
-              release(() =>
-                router.replace({ pathname: '/clients/new', params: { hint, then: 'vehicle', plate: values.plate } }),
-              )
+              router.push({
+                pathname: '/clients/new',
+                params: { search: keepSearchText(hint), then: forJob ? 'vehicle-for-job' : 'vehicle' },
+              })
             }
           />
         </Panel>

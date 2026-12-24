@@ -29,7 +29,13 @@ export default function NewJobScreen() {
 
   useEffect(() => {
     const id = Number(vehicle_id);
-    if (id) getVehicle(id).then(setVehicle).catch(() => {});
+    if (!id) return;
+    getVehicle(id)
+      .then((v) => {
+        setVehicle(v);
+        setVehicleError(undefined);
+      })
+      .catch(() => {});
   }, [vehicle_id]);
 
   const save = async () => {
@@ -77,7 +83,8 @@ export default function NewJobScreen() {
               setVehicleError(undefined);
             }}
             error={vehicleError}
-            onCreate={(plate) => release(() => router.replace({ pathname: '/vehicles/new', params: { plate: plate.toUpperCase() } }))}
+            // On top of this form, which stays as it is. Saving comes back here with `vehicle_id`.
+            onCreate={(plate) => router.push({ pathname: '/vehicles/new', params: { plate: plate.toUpperCase(), then: 'job' } })}
           />
           {running ? (
             <Notice

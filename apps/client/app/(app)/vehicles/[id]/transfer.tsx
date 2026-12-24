@@ -16,6 +16,7 @@ import { useVehicle } from '@/src/features/vehicles/VehicleContext';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { errorMessage } from '@/src/utils/errors';
 import { clientDisplayName } from '@/src/utils/format';
+import { keepSearchText } from '@/src/utils/searchText';
 
 export default function TransferVehicleScreen() {
   const { id, data: vehicle, error: loadError, retry, reload } = useVehicle();
@@ -77,7 +78,7 @@ export default function TransferVehicleScreen() {
                 value={client}
                 onChange={setClient}
                 exclude={vehicle.client_id}
-                onCreate={(hint) => router.push({ pathname: '/clients/new', params: { hint } })}
+                onCreate={(hint) => router.push({ pathname: '/clients/new', params: { search: keepSearchText(hint) } })}
               />
             </Panel>
           </Section>

@@ -17,6 +17,7 @@ import { useWorkshop } from '@/src/features/home/useWorkshop';
 import { ClientRow, VehicleRow } from '@/src/features/records/rows';
 import { useSearch } from '@/src/hooks/useSearch';
 import { spacing } from '@/src/theme/tokens';
+import { keepSearchText } from '@/src/utils/searchText';
 
 type Props = {
   /** Set when shown beside the record it opens (desktop). */
@@ -178,7 +179,7 @@ function NoMatches({ query, result }: { query: string; result: SearchResult }) {
       label="Add client"
       icon={PlusIcon}
       variant={plate ? 'secondary' : 'primary'}
-      onPress={() => router.push({ pathname: '/clients/new', params: plate ? {} : { hint: query } })}
+      onPress={() => router.push({ pathname: '/clients/new', params: plate ? {} : { search: keepSearchText(query) } })}
     />
   );
   return (
