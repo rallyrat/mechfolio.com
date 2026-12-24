@@ -1,77 +1,105 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
 
 import { acceptInvitation, fetchInvitation } from '@/src/api/auth';
 import { ApiError } from '@/src/api/client';
-import { AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
+import { AuthForm, AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
+import { checkNewPassword, NewPasswordFields } from '@/src/components/auth/NewPasswordFields';
+import { BootScreen } from '@/src/components/brand/BootScreen';
 import { Button } from '@/src/components/ui/Button';
-import { ErrorState } from '@/src/components/ui/ErrorState';
-import { LoadingState } from '@/src/components/ui/LoadingState';
-import { TextField } from '@/src/components/ui/TextField';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { fontFamily } from '@/src/theme/tokens';
-import { fieldErrors } from '@/src/utils/format';
+import { Notice } from '@/src/components/ui/States';
+import { useToast } from '@/src/components/ui/Toast';
+import { useForm } from '@/src/hooks/useForm';
+import { errorMessage } from '@/src/utils/errors';
+
+type State =
+  | { kind: 'loading' }
+  | { kind: 'ready'; invite: { email: string; name: string } }
+  | { kind: 'invalid' }
+  | { kind: 'offline'; message: string };
 
 export default function AcceptInvitationScreen() {
   const { token } = useLocalSearchParams<{ token?: string }>();
   const router = useRouter();
-  const { colors } = useTheme();
-  const [invite, setInvite] = useState<{ email: string; name: string } | null>(null);
-  const [password, setPassword] = useState('');
-  const [confirmation, setConfirmation] = useState('');
-  const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const [state, setState] = useState<State>({ kind: 'loading' });
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const { values, set, errors, error, setError, check, fail } = useForm({ password: '', confirmation: '' });
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!token) {
-      setError('Invitation link is missing a token.');
-      setLoading(false);
+      setState({ kind: 'invalid' });
       return;
     }
-    fetchInvitation(token)
-      .then(setInvite)
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Invalid invitation'))
-      .finally(() => setLoading(false));
+    setState({ kind: 'loading' });
+    try {
+      setState({ kind: 'ready', invite: await fetchInvitation(token) });
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500 && e.status !== 429) setState({ kind: 'invalid' });
+      else setState({ kind: 'offline', message: errorMessage(e, 'Couldn’t open your invitation.') });
+    }
   }, [token]);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
   const submit = async () => {
-    if (!token) return;
-    setSubmitting(true);
+    if (!token || submitting) return;
+    const ok = check(checkNewPassword(values.password, values.confirmation));
     setError(null);
+    if (!ok) return;
+    setSubmitting(true);
     try {
-      await acceptInvitation({
-        token,
-        password,
-        password_confirmation: confirmation,
-      });
+      await acceptInvitation({ token, password: values.password, password_confirmation: values.confirmation });
+      toast.success('Account ready. Sign in to start.');
       router.replace('/(auth)/login');
     } catch (e) {
-      if (e instanceof ApiError) {
-        setError(e.message);
-        setFieldErr(fieldErrors(e.errors));
-      } else {
-        setError('Could not accept invitation.');
-      }
+      fail(e, 'Couldn’t set up your account.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (loading) return <LoadingState />;
-  if (error && !invite) return <ErrorState message={error} />;
+  if (state.kind === 'loading') return <BootScreen />;
+
+  if (state.kind === 'offline') {
+    return (
+      <AuthScreenLayout title="Invitation" subtitle={state.message}>
+        <Button label="Try again" onPress={load} block />
+      </AuthScreenLayout>
+    );
+  }
+
+  if (state.kind === 'invalid') {
+    return (
+      <AuthScreenLayout
+        title="This invitation can’t be used"
+        subtitle="It may have expired, been replaced by a newer one, or already been accepted."
+      >
+        <Notice tone="info">Ask your garage manager to send a new invitation.</Notice>
+        <Button label="Go to sign in" variant="secondary" onPress={() => router.replace('/(auth)/login')} block />
+      </AuthScreenLayout>
+    );
+  }
 
   return (
     <AuthScreenLayout
-      title={`Welcome${invite?.name ? `, ${invite.name}` : ''}`}
-      subtitle={`Create a password for ${invite?.email ?? 'your account'}.`}
+      title={`Welcome, ${state.invite.name}`}
+      subtitle={`Choose a password for ${state.invite.email}.`}
     >
-      <TextField label="Password" value={password} onChangeText={setPassword} secureTextEntry error={fieldErr.password} />
-      <TextField label="Confirm password" value={confirmation} onChangeText={setConfirmation} secureTextEntry />
-      {error ? <Text style={{ color: colors.error, fontFamily: fontFamily.regular }}>{error}</Text> : null}
-      <Button label="Activate account" onPress={submit} loading={submitting} />
+      <AuthForm>
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <NewPasswordFields
+          password={values.password}
+          confirmation={values.confirmation}
+          onPassword={set('password')}
+          onConfirmation={set('confirmation')}
+          errors={errors}
+          onSubmit={submit}
+        />
+        <Button label="Activate account" onPress={submit} loading={submitting} block />
+      </AuthForm>
     </AuthScreenLayout>
   );
 }

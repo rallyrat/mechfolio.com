@@ -1,73 +1,82 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import React, { useEffect, useState } from 'react';
 
+import { getClient } from '@/src/api/clients';
+import type { Client } from '@/src/api/types';
 import { createVehicle } from '@/src/api/vehicles';
-import { ApiError } from '@/src/api/client';
-import { Button } from '@/src/components/ui/Button';
-import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
-import { TextField } from '@/src/components/ui/TextField';
-import { useResponsive } from '@/src/hooks/useResponsive';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { spacing } from '@/src/theme/tokens';
-import { fieldErrors } from '@/src/utils/format';
+import { FormFooter } from '@/src/components/ui/FormFooter';
+import { Panel, Section } from '@/src/components/ui/List';
+import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
+import { Notice } from '@/src/components/ui/States';
+import { useToast } from '@/src/components/ui/Toast';
+import { ClientPicker } from '@/src/features/records/RecordPicker';
+import { checkVehicle, createPayload, emptyVehicle, vehicleAlias, VehicleFields } from '@/src/features/vehicles/VehicleFields';
+import { useForm } from '@/src/hooks/useForm';
+import { useGoBack } from '@/src/hooks/useGoBack';
+import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 
 export default function NewVehicleScreen() {
   const { client_id, plate } = useLocalSearchParams<{ client_id?: string; plate?: string }>();
   const router = useRouter();
-  const { colors } = useTheme();
-  const { pageInset } = useResponsive();
-  const [clientId, setClientId] = useState(client_id ?? '');
-  const [plateValue, setPlateValue] = useState(plate ?? '');
-  const [make, setMake] = useState('');
-  const [model, setModel] = useState('');
-  const [vin, setVin] = useState('');
-  const [year, setYear] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const toast = useToast();
+  const goBack = useGoBack('/vehicles');
+  const [client, setClient] = useState<Client | null>(null);
+  const [clientError, setClientError] = useState<string | undefined>();
+  const [saving, setSaving] = useState(false);
+  const form = useForm({ ...emptyVehicle, plate: plate ?? '' });
+  const { values, check, fail, error, dirty } = form;
+  const { dialog, release } = useUnsavedChanges(dirty);
+
+  // Arriving from a client: fill in the owner. If that fails, the picker still works.
+  useEffect(() => {
+    const id = Number(client_id);
+    if (id) getClient(id).then(setClient).catch(() => {});
+  }, [client_id]);
 
   const save = async () => {
-    setLoading(true);
-    setError(null);
+    const ok = check(checkVehicle(values));
+    setClientError(client ? undefined : 'Choose who owns this vehicle.');
+    if (!ok || !client) return;
+    setSaving(true);
     try {
-      const vehicle = await createVehicle({
-        client_id: Number(clientId),
-        plate: plateValue,
-        make,
-        model,
-        vin: vin || undefined,
-        year: year ? Number(year) : undefined,
-      });
-      router.replace(`/(app)/vehicles/${vehicle.id}`);
+      const vehicle = await createVehicle({ client_id: client.id, ...createPayload(values) });
+      toast.success(`${vehicle.plate_display} added.`);
+      release(() => router.replace(`/vehicles/${vehicle.id}`));
     } catch (e) {
-      if (e instanceof ApiError) {
-        setError(e.message);
-        setFieldErr(fieldErrors(e.errors));
-      } else {
-        setError("Couldn't save — retry");
-      }
+      fail(e, 'The vehicle wasn’t saved.', vehicleAlias);
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: pageInset, gap: spacing.md, paddingBottom: spacing.xxxl }}
-      keyboardShouldPersistTaps="handled"
+    <Screen
+      width="form"
+      overlay={dialog}
+      notice={error || clientError ? <Notice tone="error">{error ?? clientError}</Notice> : undefined}
+      footer={<FormFooter label="Save vehicle" onSave={save} onCancel={goBack} saving={saving} />}
     >
-      <ScreenHeader title="Add vehicle" />
-      <TextField label="Client ID" value={clientId} onChangeText={setClientId} keyboardType="number-pad" error={fieldErr.client_id} hint="Link to an existing client record" />
-      <TextField label="Plate" value={plateValue} onChangeText={setPlateValue} autoCapitalize="characters" error={fieldErr.plate} />
-      <TextField label="Make" value={make} onChangeText={setMake} error={fieldErr.make} />
-      <TextField label="Model" value={model} onChangeText={setModel} error={fieldErr.model} />
-      <TextField label="Year" value={year} onChangeText={setYear} keyboardType="number-pad" />
-      <TextField label="VIN" value={vin} onChangeText={setVin} autoCapitalize="characters" error={fieldErr.vin} />
-      {error ? <Text style={{ color: colors.error }}>{error}</Text> : null}
-      <Button label="Save vehicle" onPress={save} loading={loading} />
-      <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
-    </ScrollView>
+      <ScreenHeader title="Add vehicle" trail={[{ label: 'Vehicles', href: '/vehicles' }]} />
+      <Section title="Owner">
+        <Panel>
+          <ClientPicker
+            label="Client"
+            required
+            value={client}
+            onChange={(c) => {
+              setClient(c);
+              setClientError(undefined);
+            }}
+            error={clientError}
+            onCreate={(hint) =>
+              release(() =>
+                router.replace({ pathname: '/clients/new', params: { hint, then: 'vehicle', plate: values.plate } }),
+              )
+            }
+          />
+        </Panel>
+      </Section>
+      <VehicleFields form={form} unit="km" />
+    </Screen>
   );
 }

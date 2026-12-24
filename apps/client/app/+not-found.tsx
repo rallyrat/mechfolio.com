@@ -1,35 +1,35 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { type Href, useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
+import { LogoMark } from '@/src/components/brand/Logo';
 import { SeoHead } from '@/src/components/SeoHead';
+import { Button } from '@/src/components/ui/Button';
+import { Txt } from '@/src/components/ui/Txt';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { fontFamily, spacing, typography } from '@/src/theme/tokens';
+import { spacing } from '@/src/theme/tokens';
 
 export default function NotFoundScreen() {
   const { colors } = useTheme();
+  const router = useRouter();
   return (
-    <>
-      <SeoHead title="Not found" description="This Mechfolio screen does not exist." path="/404" noIndex />
-      <Stack.Screen options={{ title: 'Not found' }} />
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Text style={[styles.title, { color: colors.text }]}>Screen not found</Text>
-        <Link href="/" style={{ marginTop: spacing.lg }}>
-          <Text style={{ color: colors.accent, fontFamily: fontFamily.medium }}>Go home</Text>
-        </Link>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <SeoHead title="Page not found" description="This Mechfolio page does not exist." path="/404" noIndex />
+      <LogoMark size={48} />
+      <View style={styles.text}>
+        <Txt variant="title" level={1} style={styles.centre}>
+          Page not found
+        </Txt>
+        <Txt tone="muted" style={styles.centre}>
+          The link may be old, or the record may have moved.
+        </Txt>
       </View>
-    </>
+      <Button label="Go to Home" onPress={() => router.replace('/' as Href)} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-  },
-  title: {
-    fontFamily: fontFamily.semibold,
-    fontSize: typography.subheading,
-  },
+  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.xl },
+  text: { gap: 6, maxWidth: 360 },
+  centre: { textAlign: 'center' },
 });

@@ -1,94 +1,98 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import React, { useEffect, useState } from 'react';
 
 import { createJob } from '@/src/api/jobs';
-import { ApiError } from '@/src/api/client';
-import type { JobType } from '@/src/api/types';
-import { Button } from '@/src/components/ui/Button';
-import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
-import { TextField } from '@/src/components/ui/TextField';
-import { useResponsive } from '@/src/hooks/useResponsive';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { spacing } from '@/src/theme/tokens';
-import { fieldErrors } from '@/src/utils/format';
-
-const TYPES: JobType[] = ['service', 'repair', 'inspection', 'other'];
+import type { Vehicle } from '@/src/api/types';
+import { getVehicle } from '@/src/api/vehicles';
+import { FormFooter } from '@/src/components/ui/FormFooter';
+import { Panel, Section } from '@/src/components/ui/List';
+import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
+import { Notice } from '@/src/components/ui/States';
+import { TextLink } from '@/src/components/ui/TextLink';
+import { checkJob, emptyJob, JobFields } from '@/src/features/jobs/JobFields';
+import { VehiclePicker } from '@/src/features/records/RecordPicker';
+import { openJobOf } from '@/src/features/vehicles/VehicleFrame';
+import { optional, useForm, wholeNumber } from '@/src/hooks/useForm';
+import { useGoBack } from '@/src/hooks/useGoBack';
+import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 
 export default function NewJobScreen() {
   const { vehicle_id } = useLocalSearchParams<{ vehicle_id?: string }>();
   const router = useRouter();
-  const { pageInset } = useResponsive();
-  const { colors } = useTheme();
-  const [type, setType] = useState<JobType>('service');
-  const [performedOn, setPerformedOn] = useState(new Date().toISOString().slice(0, 10));
-  const [mileage, setMileage] = useState('');
-  const [reportedIssue, setReportedIssue] = useState('');
-  const [notes, setNotes] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const goBack = useGoBack('/jobs');
+  const [vehicle, setVehicle] = useState<Vehicle | null>(null);
+  const [vehicleError, setVehicleError] = useState<string | undefined>();
+  const [saving, setSaving] = useState(false);
+  const form = useForm(emptyJob());
+  const { values, check, fail, error, dirty } = form;
+  const { dialog, release } = useUnsavedChanges(dirty);
 
-  const submit = async () => {
-    const vid = Number(vehicle_id);
-    if (!vid) {
-      setError('Choose a vehicle before starting a job.');
-      return;
-    }
-    setLoading(true);
-    setError(null);
+  useEffect(() => {
+    const id = Number(vehicle_id);
+    if (id) getVehicle(id).then(setVehicle).catch(() => {});
+  }, [vehicle_id]);
+
+  const save = async () => {
+    const ok = check(checkJob(values));
+    setVehicleError(vehicle ? undefined : 'Choose the vehicle for this job.');
+    if (!ok || !vehicle) return;
+    setSaving(true);
     try {
+      const mileage = wholeNumber(values.mileage);
       const job = await createJob({
-        vehicle_id: vid,
-        type,
-        performed_on: performedOn,
-        mileage: mileage ? Number(mileage) : undefined,
-        reported_issue: reportedIssue || undefined,
-        notes: notes || undefined,
+        vehicle_id: vehicle.id,
+        type: values.type,
+        performed_on: values.performed_on,
+        mileage,
+        mileage_unit: mileage === undefined ? undefined : vehicle.odometer_unit,
+        reported_issue: optional(values.reported_issue),
       });
-      router.replace(`/(app)/jobs/${job.id}`);
+      release(() => router.replace(`/jobs/${job.id}`));
     } catch (e) {
-      if (e instanceof ApiError) {
-        setError(e.message);
-        setFieldErr(fieldErrors(e.errors));
-      } else {
-        setError('Could not start job.');
-      }
+      fail(e, 'The job wasn’t started.');
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
+  // Search results carry `active_job`; a loaded vehicle carries its jobs.
+  const running = vehicle?.active_job ?? (vehicle?.work_jobs ? openJobOf(vehicle) : null);
+
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: pageInset, gap: spacing.md, paddingBottom: spacing.xxxl }}
-      keyboardShouldPersistTaps="handled"
+    <Screen
+      width="form"
+      overlay={dialog}
+      notice={error || vehicleError ? <Notice tone="error">{error ?? vehicleError}</Notice> : undefined}
+      footer={<FormFooter label="Start job" onSave={save} onCancel={goBack} saving={saving} />}
     >
-      <ScreenHeader title="Start job" subtitle="Creates a draft job on this vehicle." />
-      <TextField label="Performed on (YYYY-MM-DD)" value={performedOn} onChangeText={setPerformedOn} />
-      <TextField label="Mileage" value={mileage} onChangeText={setMileage} keyboardType="number-pad" />
-      <Text style={{ color: colors.mutedText }}>Type: {type}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {TYPES.map((t) => (
-          <Button
-            key={t}
-            label={t}
-            variant={type === t ? 'primary' : 'secondary'}
-            onPress={() => setType(t)}
-            style={{ marginRight: 8 }}
+      <ScreenHeader title="New job" trail={[{ label: 'Jobs', href: '/jobs' }]} />
+      <Section title="Vehicle">
+        <Panel>
+          <VehiclePicker
+            label="Find by plate"
+            required
+            value={vehicle}
+            onChange={(v) => {
+              setVehicle(v);
+              setVehicleError(undefined);
+            }}
+            error={vehicleError}
+            onCreate={(plate) => release(() => router.replace({ pathname: '/vehicles/new', params: { plate: plate.toUpperCase() } }))}
           />
-        ))}
-      </ScrollView>
-      <TextField label="Reported issue" value={reportedIssue} onChangeText={setReportedIssue} multiline />
-      <TextField label="Notes" value={notes} onChangeText={setNotes} multiline />
-      {error ? <Text style={{ color: colors.error }}>{error}</Text> : null}
-      {Object.entries(fieldErr).map(([k, v]) => (
-        <Text key={k} style={{ color: colors.error }}>
-          {v}
-        </Text>
-      ))}
-      <Button label="Start job" onPress={submit} loading={loading} />
-    </ScrollView>
+          {running ? (
+            <Notice
+              tone="warning"
+              title={running.status === 'in_progress' ? 'A job is already in progress on this vehicle' : 'This vehicle has a draft job'}
+              action={<TextLink label="Open it" href={`/jobs/${running.id}`} />}
+            />
+          ) : null}
+        </Panel>
+      </Section>
+      <Section title="Job">
+        <Panel>
+          <JobFields form={form} unit={vehicle?.odometer_unit ?? 'km'} lastReading={vehicle?.odometer_value} />
+        </Panel>
+      </Section>
+    </Screen>
   );
 }

@@ -1,9 +1,66 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { Button } from '@/src/components/ui/Button';
+import { Txt } from '@/src/components/ui/Txt';
+import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { fontFamily, radius, spacing, typography } from '@/src/theme/tokens';
+import { elevation, radius, spacing } from '@/src/theme/tokens';
+
+type SheetProps = {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+};
+
+/** Centred dialog on larger screens, bottom sheet within thumb reach on phones. */
+export function Dialog({ visible, title, onClose, children, footer }: SheetProps) {
+  const { colors } = useTheme();
+  const { isMobile } = useResponsive();
+  const reduced = useReducedMotion();
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      statusBarTranslucent
+      animationType={reduced ? 'none' : isMobile ? 'slide' : 'fade'}
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[styles.root, isMobile ? styles.rootMobile : styles.rootCentre, { backgroundColor: colors.scrim }]}
+      >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          aria-hidden
+          tabIndex={-1}
+          importantForAccessibility="no"
+        />
+        <View
+          role="dialog"
+          aria-label={title}
+          accessibilityViewIsModal
+          style={[
+            styles.card,
+            isMobile ? styles.cardMobile : styles.cardCentre,
+            elevation.overlay,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Txt variant="heading" level={2}>
+            {title}
+          </Txt>
+          {children}
+          {footer ? <View style={[styles.actions, isMobile && styles.actionsMobile]}>{footer}</View> : null}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
 
 type Props = {
   visible: boolean;
@@ -12,8 +69,10 @@ type Props = {
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
+  loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  children?: React.ReactNode;
 };
 
 export function ConfirmDialog({
@@ -23,67 +82,44 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   destructive,
+  loading,
   onConfirm,
   onCancel,
+  children,
 }: Props) {
-  const { colors } = useTheme();
-
+  const { isMobile } = useResponsive();
+  const confirm = (
+    <Button
+      key="confirm"
+      label={confirmLabel}
+      variant={destructive ? 'danger' : 'primary'}
+      onPress={onConfirm}
+      loading={loading}
+      block={isMobile}
+    />
+  );
+  const cancel = <Button key="cancel" label={cancelLabel} variant="secondary" onPress={onCancel} block={isMobile} />;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={onCancel} accessibilityLabel="Dismiss dialog">
-        <Pressable
-          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          onPress={(e) => e.stopPropagation()}
-        >
-          <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-          <Text style={[styles.message, { color: colors.mutedText }]}>{message}</Text>
-          <View style={styles.actions}>
-            <Button label={cancelLabel} variant="ghost" onPress={onCancel} style={styles.btn} />
-            <Button
-              label={confirmLabel}
-              variant={destructive ? 'danger' : 'primary'}
-              onPress={onConfirm}
-              style={styles.btn}
-            />
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <Dialog visible={visible} title={title} onClose={onCancel} footer={isMobile ? [confirm, cancel] : [cancel, confirm]}>
+      <Txt tone="muted">{message}</Txt>
+      {children}
+    </Dialog>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'center',
+  root: { flex: 1 },
+  rootMobile: { justifyContent: 'flex-end' },
+  rootCentre: { justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
+  card: { gap: spacing.md, borderWidth: 1 },
+  cardMobile: {
     padding: spacing.xl,
+    paddingBottom: spacing.xxl,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    borderBottomWidth: 0,
   },
-  card: {
-    borderRadius: radius.panel,
-    borderWidth: 1,
-    padding: spacing.xl,
-    gap: spacing.md,
-    maxWidth: 420,
-    alignSelf: 'center',
-    width: '100%',
-  },
-  title: {
-    fontFamily: fontFamily.semibold,
-    fontSize: typography.subheading,
-  },
-  message: {
-    fontFamily: fontFamily.regular,
-    fontSize: typography.body,
-    lineHeight: typography.body * 1.5,
-  },
-  actions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  btn: {
-    minWidth: 100,
-  },
+  cardCentre: { width: '100%', maxWidth: 440, padding: spacing.xl, borderRadius: radius.sheet },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.sm },
+  actionsMobile: { flexDirection: 'column' },
 });

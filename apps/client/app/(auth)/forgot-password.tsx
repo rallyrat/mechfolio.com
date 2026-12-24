@@ -1,47 +1,67 @@
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Text } from 'react-native';
 
 import { forgotPassword } from '@/src/api/auth';
-import { ApiError } from '@/src/api/client';
-import { AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
+import { AuthForm, AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
 import { Button } from '@/src/components/ui/Button';
+import { Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { fontFamily } from '@/src/theme/tokens';
+import { isEmail, useForm } from '@/src/hooks/useForm';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
-  const [email, setEmail] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { values, set, errors, error, check, fail, setError } = useForm({ email: '' });
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/(auth)/login'));
 
   const submit = async () => {
-    setLoading(true);
+    if (loading) return;
+    const ok = check({ email: isEmail(values.email) ? undefined : 'Enter the email you sign in with.' });
     setError(null);
-    setMessage(null);
+    if (!ok) return;
+    setLoading(true);
     try {
-      const msg = await forgotPassword(email);
-      setMessage(msg);
+      await forgotPassword(values.email);
+      setSentTo(values.email.trim());
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Request failed');
+      fail(e, 'Couldn’t send the link.');
     } finally {
       setLoading(false);
     }
   };
 
+  if (sentTo) {
+    return (
+      <AuthScreenLayout title="Check your email" subtitle={`If ${sentTo} has an account, a reset link is on its way.`}>
+        <Notice tone="info">It can take a few minutes. Look in the spam folder too.</Notice>
+        <Button label="Back to sign in" onPress={back} block />
+        <Button label="Use a different email" variant="ghost" onPress={() => setSentTo(null)} block />
+      </AuthScreenLayout>
+    );
+  }
+
   return (
-    <AuthScreenLayout title="Reset password" subtitle="We’ll email you a reset link if the account exists.">
-      <TextField label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-      {message ? <Text style={{ color: colors.success, fontFamily: fontFamily.regular }}>{message}</Text> : null}
-      {error ? <Text style={{ color: colors.error, fontFamily: fontFamily.regular }}>{error}</Text> : null}
-      <Button label="Send reset link" onPress={submit} loading={loading} />
-      <Button label="Back to sign in" variant="ghost" onPress={() => router.back()} />
-      <Link href="/(auth)/login">
-        <Text style={{ color: colors.accent }}>Sign in</Text>
-      </Link>
+    <AuthScreenLayout title="Reset your password" subtitle="We’ll email you a link to choose a new one.">
+      <AuthForm>
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <TextField
+          label="Email"
+          value={values.email}
+          onChangeText={set('email')}
+          keyboardType="email-address"
+          inputMode="email"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username"
+          textContentType="username"
+          returnKeyType="send"
+          onSubmitEditing={submit}
+          error={errors.email}
+        />
+        <Button label="Send reset link" onPress={submit} loading={loading} block />
+        <Button label="Back to sign in" variant="ghost" onPress={back} block />
+      </AuthForm>
     </AuthScreenLayout>
   );
 }

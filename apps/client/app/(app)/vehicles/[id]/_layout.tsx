@@ -1,29 +1,18 @@
-import { Tabs, useLocalSearchParams } from 'expo-router';
-import React from 'react';
+import { Stack, useLocalSearchParams } from 'expo-router';
 
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { fontFamily, typography } from '@/src/theme/tokens';
+import { VehicleProvider } from '@/src/features/vehicles/VehicleContext';
 
-export default function VehicleTabsLayout() {
+export default function VehicleLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { colors } = useTheme();
-
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.mutedText,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontFamily: fontFamily.medium, fontSize: typography.caption },
-      }}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Overview' }} />
-      <Tabs.Screen name="history" options={{ title: 'History' }} />
-      <Tabs.Screen name="documents" options={{ title: 'Documents' }} />
-      <Tabs.Screen name="reminders" options={{ title: 'Reminders' }} initialParams={{ id }} />
-      <Tabs.Screen name="edit" options={{ href: null }} />
-      <Tabs.Screen name="transfer" options={{ href: null }} />
-    </Tabs>
+    <VehicleProvider id={Number(id)}>
+      <Stack screenOptions={{ headerShown: false }}>
+        {(['index', 'history', 'documents', 'reminders'] as const).map((name) => (
+          <Stack.Screen key={name} name={name} options={{ animation: 'none' }} />
+        ))}
+        <Stack.Screen name="edit" />
+        <Stack.Screen name="transfer" />
+      </Stack>
+    </VehicleProvider>
   );
 }
