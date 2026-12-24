@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Mechfolio API + SEO stress probe (bearer token).
+# Mechfolio API + SEO stress probe (bearer token). Local use only: it creates records.
+# Usage: scripts/stress-probe.sh [report file, default stress-probe.log]
 set -euo pipefail
 API="${API_ORIGIN:-http://127.0.0.1:8000}"
 WEB="${WEB_ORIGIN:-http://127.0.0.1:8081}"
 EMAIL="${MECHFOLIO_EMAIL:-developer@mechfolio.local}"
 PASS="${MECHFOLIO_PASSWORD:-ChangeMeNow123!}"
-LOG="${1:-docs/STRESS_TEST_LOG.md}"
+LOG="${1:-stress-probe.log}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mkdir -p "$(dirname "$LOG")"

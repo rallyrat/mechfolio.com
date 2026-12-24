@@ -1,11 +1,11 @@
-# Mechfolio Architecture
+# Architecture
 
 ## Layout
 
 ```
-apps/api      Laravel 13 REST API (Sanctum, queues, mail, scheduler)
+apps/api      Laravel 13 REST API (Sanctum, mail, scheduler)
 apps/client   Expo (React Native) + Expo Router (Android, iOS, web)
-docs/         Architecture, setup, operations
+docs/         Architecture, setup, deployment, operations
 DESIGN.md     Product visual system / tokens
 docker-compose.yml  Postgres + Mailpit (optional; local Postgres also supported)
 ```
@@ -18,7 +18,7 @@ docker-compose.yml  Postgres + Mailpit (optional; local Postgres also supported)
 | API | Laravel 13, PHP 8.4+ |
 | Auth | Sanctum — cookie/CSRF sessions (web), personal access tokens (mobile) |
 | DB | PostgreSQL 17 |
-| Queue | Database driver |
+| Queue | Database driver. Nothing is queued yet: email is sent during the request or command |
 | Mail | SMTP (Mailpit in development) |
 | Files | Private local disk; optional S3-compatible disk |
 | Timezone | UTC storage; Europe/Malta for scheduling |
@@ -61,8 +61,8 @@ Conflict (optimistic lock): HTTP 409 with `code: "version_conflict"`.
 ## Reminder pipeline
 
 1. Qualifying completed **service** job updates `service_schedules`.
-2. Scheduler dispatches due reminder claims (atomic row claim).
-3. Queue worker re-validates owner/email/preference/archive before send.
-4. Outcomes: `accepted` (SMTP accepted), `failed`, `needs_attention` — never claim “delivered” without DSN.
+2. Every hour, `mechfolio:dispatch-reminders` claims the reminders that are due. Each row is claimed once, so two runs can't send the same reminder.
+3. The same command checks the owner, email address, email preference and archive state again, then sends.
+4. The outcome is stored: `accepted` (the mail server took it), `failed` or `needs_attention`. Nothing is called "delivered", because the app gets no delivery receipt.
 
-Automatic sending gated by `REMINDERS_SEND_ENABLED` (default false).
+Sending is off unless `REMINDERS_SEND_ENABLED=true`.

@@ -1,75 +1,56 @@
-# Mechfolio operations
+# Operations
 
-## Queue and scheduler
+Paths and names below are examples. Use the ones from your own installation.
+
+## Background processes
 
 | Process | Command | Purpose |
-|---------|---------|---------|
-| Queue worker | `php artisan queue:work database --tries=3` | Invitation/reminder mail and async work |
-| Scheduler | `php artisan schedule:work` (dev) or cron `* * * * * cd /path/apps/api && php artisan schedule:run` | Claims due reminders hourly |
+|---|---|---|
+| Scheduler | cron: `* * * * * cd /path/to/apps/api && php artisan schedule:run` | Sends due reminders every hour |
+| Queue worker | `php artisan queue:work database --tries=3` | Ready for queued jobs. Nothing is queued yet |
 
-Reminder send is gated by `REMINDERS_SEND_ENABLED` (default `false`). Outcomes are stored as `accepted` (SMTP accepted), `failed`, or `needs_attention` — never labelled “delivered” without a delivery receipt.
+Invitations and password resets are sent during the request. Reminders are sent by the scheduled command `mechfolio:dispatch-reminders`, and only when `REMINDERS_SEND_ENABLED=true`.
 
-## Secure first developer
+Each reminder ends as `accepted` (the mail server took it), `failed` or `needs_attention`.
+
+## First account
 
 ```bash
 cd apps/api
 php artisan mechfolio:create-developer
 ```
 
-Interactive prompts for name, email, and password. No web endpoint creates developers. Invitations always create `user` role.
+It asks for a name, email and password. There is no web page that creates developers, and invitations always create normal users.
 
 ## Backup and restore
 
-### Database
+Back up the database and the uploaded files together, so that they match.
 
 ```bash
 # Backup
-pg_dump -p 5433 -Fc mechfolio > backups/mechfolio-$(date +%Y%m%d).dump
+pg_dump -Fc mechfolio > mechfolio-$(date +%Y%m%d).dump
+tar -czf uploads-$(date +%Y%m%d).tar.gz -C apps/api/storage/app private
 
-# Restore
-pg_restore -p 5433 -d mechfolio --clean --if-exists backups/mechfolio-YYYYMMDD.dump
+# Restore: this replaces what is there now
+pg_restore -d mechfolio --clean --if-exists mechfolio-YYYYMMDD.dump
+tar -xzf uploads-YYYYMMDD.tar.gz -C apps/api/storage/app
 ```
 
-Adjust host/port/user for Docker Compose (`-p 5432 -U mechfolio`).
+Keep a copy off the server, and test a restore into an empty database from time to time. Also keep a safe copy of `APP_KEY`: encrypted values can't be read without it.
 
-### Private uploads
-
-Files live on the `private` disk (`apps/api/storage/app/private` by default).
-
-```bash
-tar -czf backups/uploads-$(date +%Y%m%d).tar.gz -C apps/api/storage/app private
-# Restore
-tar -xzf backups/uploads-YYYYMMDD.tar.gz -C apps/api/storage/app
-```
-
-If using S3-compatible storage, use your provider’s snapshot/versioning tools and keep DB + object store backups time-aligned.
-
-## Build instructions
-
-### Web
+## Phone builds
 
 ```bash
 cd apps/client
-npx expo export --platform web
-```
-
-Serve the export with HTTPS behind your reverse proxy; API remains separate.
-
-### Android / iOS
-
-```bash
-cd apps/client
-npx expo prebuild   # if using native projects
 npx expo run:android
 npx expo run:ios
-# or EAS Build when configured (not set up in this repo by default)
 ```
 
-Native simulators/devices were not required for API verification; see limitations.
+Store builds with EAS are not set up yet. For the web build, see [Deployment](DEPLOYMENT.md).
 
-## Security notes
+## Security
 
-- No public registration.
-- Deactivation revokes Sanctum tokens and blocks the `active` middleware.
-- Attachment download requires auth; files use random storage names on a private disk.
-- Rate limits apply to login, password reset, and invitation endpoints.
+- There is no public registration.
+- Deactivating a user revokes their access tokens and blocks their next request.
+- Downloads need a signed-in user. Files are stored under random names on a private disk.
+- Sign-in, password reset and invitation endpoints are rate limited.
