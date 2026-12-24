@@ -209,7 +209,8 @@ function NoMatches({ query, result }: { query: string; result: SearchResult }) {
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: spacing.sm },
-  grow: { flexGrow: 1, flexBasis: 0, paddingHorizontal: spacing.sm },
+  // Sized by their labels first, so none wraps on a 320 px phone.
+  grow: { flexGrow: 1, flexBasis: 'auto', paddingHorizontal: spacing.xs },
   results: { gap: spacing.xl },
   stale: { opacity: 0.55 },
 });

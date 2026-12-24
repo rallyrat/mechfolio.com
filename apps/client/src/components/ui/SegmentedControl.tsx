@@ -7,6 +7,7 @@ import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { fontFamily, radius, spacing } from '@/src/theme/tokens';
 import { colorTransition, type PressState } from '@/src/theme/web';
+import { spacePress } from '@/src/utils/keys';
 
 type Option<T extends string> = { value: T; label: string };
 
@@ -38,6 +39,7 @@ export function SegmentedControl<T extends string>({ label, showLabel, hint, opt
             aria-checked={active}
             disabled={disabled}
             onPress={() => onChange(o.value)}
+            {...spacePress(() => !disabled && onChange(o.value))}
             style={(state) => [
               styles.item,
               { minHeight: controlHeight - 4 },
@@ -98,6 +100,7 @@ export function FilterTabs<T extends string>({ label, options, value, onChange }
             accessibilityState={{ selected: active }}
             aria-selected={active}
             onPress={() => onChange(o.value)}
+            {...spacePress(() => onChange(o.value))}
             style={(state) => [
               styles.tab,
               {

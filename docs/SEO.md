@@ -15,7 +15,7 @@ Do **not** publish a sitemap that lists authenticated routes.
 
 - Root HTML (`app/+html.tsx`): title, description, robots, theme-color, OG/Twitter, favicon, apple-touch-icon, web manifest
 - Per-route titles via `SeoHead` (auth layout + app shell + 404)
-- Static assets in `apps/client/public/`: `robots.txt`, `favicon.png`, `apple-touch-icon.png`, `og-image.png`, `manifest.webmanifest`
+- Static assets in `apps/client/public/`: `robots.txt`, `favicon.svg`, `favicon.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `og-image.png`, `manifest.webmanifest`
 - API: `public/robots.txt`, `PreventSearchIndexing` middleware, plain `/` response
 
 ## Production notes

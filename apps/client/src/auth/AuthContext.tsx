@@ -9,8 +9,9 @@ import React, {
 
 import { getAccount } from '@/src/api/account';
 import * as authApi from '@/src/api/auth';
-import { ApiError, ensureCsrfCookie, getStoredToken, isNativeAuth } from '@/src/api/client';
+import { ApiError, ensureCsrfCookie, getStoredToken, isNativeAuth, setSessionEndedHandler } from '@/src/api/client';
 import type { User } from '@/src/api/types';
+import { useToast } from '@/src/components/ui/Toast';
 
 type AuthState = {
   user: User | null;
@@ -74,6 +75,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
     };
   }, [refreshUser]);
+
+  // Loading data after the sign-in has expired: say so and go to the sign-in page.
+  const toast = useToast();
+  const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn) return;
+    setSessionEndedHandler(() => {
+      setSessionEndedHandler(null);
+      setUser(null);
+      toast.error('You’ve been signed out. Sign in to carry on.');
+    });
+    return () => setSessionEndedHandler(null);
+  }, [signedIn, toast]);
 
   const login = useCallback(async (email: string, password: string, remember?: boolean) => {
     if (!isNativeAuth()) {
