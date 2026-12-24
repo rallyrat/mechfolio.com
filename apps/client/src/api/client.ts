@@ -112,6 +112,13 @@ async function buildHeaders(jsonBody: boolean, extra?: HeadersInit): Promise<Hea
   return headers;
 }
 
+let onSessionEnded: (() => void) | null = null;
+
+/** Called when loading data shows that the sign-in is no longer valid. */
+export function setSessionEndedHandler(handler: (() => void) | null): void {
+  onSessionEnded = handler;
+}
+
 export type RequestOptions = {
   method?: string;
   body?: unknown;
@@ -130,23 +137,24 @@ export async function apiRequest<T>(
     await ensureCsrfCookie();
   }
 
-  const jsonBody = body !== undefined && !formData;
-  const headers = await buildHeaders(jsonBody, formData ? undefined : undefined);
-
-  const init: RequestInit = {
-    method,
-    headers,
-    signal,
-    credentials: Platform.OS === 'web' ? 'include' : 'omit',
+  const send = async () => {
+    const init: RequestInit = {
+      method,
+      headers: await buildHeaders(body !== undefined && !formData),
+      signal,
+      credentials: Platform.OS === 'web' ? 'include' : 'omit',
+    };
+    if (formData) init.body = formData;
+    else if (body !== undefined) init.body = JSON.stringify(body);
+    return fetch(apiUrl(path), init);
   };
 
-  if (formData) {
-    init.body = formData;
-  } else if (body !== undefined) {
-    init.body = JSON.stringify(body);
+  let response = await send();
+  // The CSRF cookie outlived its session. Nothing was processed, so one retry with a new one is safe.
+  if (response.status === 419 && Platform.OS === 'web') {
+    await ensureCsrfCookie(true);
+    response = await send();
   }
-
-  const response = await fetch(apiUrl(path), init);
   const text = await response.text();
   let parsed: unknown = null;
   if (text) {
@@ -158,6 +166,8 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    // A failed save stays on its form, so nothing typed is lost. See errorMessage.
+    if (response.status === 401 && method === 'GET') onSessionEnded?.();
     const errBody = (parsed ?? { message: response.statusText }) as ApiErrorBody;
     throw new ApiError(
       errBody.message || 'Request failed',

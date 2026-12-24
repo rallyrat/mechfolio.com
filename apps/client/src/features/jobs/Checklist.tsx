@@ -14,6 +14,7 @@ import { radius, spacing } from '@/src/theme/tokens';
 import { colorTransition, type PressState } from '@/src/theme/web';
 import { errorMessage } from '@/src/utils/errors';
 import { tapFeedback } from '@/src/utils/haptics';
+import { spacePress } from '@/src/utils/keys';
 
 export function countTasks(items: JobChecklistItem[]) {
   const done = items.filter((i) => i.status === 'completed').length;
@@ -132,6 +133,7 @@ function Task({ item, readOnly, onSet }: { item: JobChecklistItem; readOnly: boo
         accessibilityState={{ checked: done }}
         aria-checked={done}
         onPress={() => onSet(done ? 'pending' : 'completed')}
+        {...spacePress(() => onSet(done ? 'pending' : 'completed'))}
         style={(state) => [
           styles.main,
           { backgroundColor: state.pressed ? colors.surfaceMuted : (state as PressState).hovered ? colors.surfaceHover : 'transparent' },
@@ -147,6 +149,7 @@ function Task({ item, readOnly, onSet }: { item: JobChecklistItem; readOnly: boo
         accessibilityState={{ checked: na }}
         aria-checked={na}
         onPress={() => onSet(na ? 'pending' : 'not_applicable')}
+        {...spacePress(() => onSet(na ? 'pending' : 'not_applicable'))}
         style={(state) => [
           styles.na,
           {

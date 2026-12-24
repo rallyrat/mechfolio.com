@@ -5,6 +5,7 @@ import { Txt } from '@/src/components/ui/Txt';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { spacing } from '@/src/theme/tokens';
 import { webStyle } from '@/src/theme/web';
+import { spacePress } from '@/src/utils/keys';
 
 type Props = { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean };
 
@@ -22,6 +23,7 @@ export function ToggleRow({ label, hint, value, onChange, disabled }: Props) {
       aria-checked={value}
       disabled={disabled}
       onPress={() => onChange(!value)}
+      {...spacePress(() => !disabled && onChange(!value))}
       style={styles.row}
     >
       <View style={styles.text}>

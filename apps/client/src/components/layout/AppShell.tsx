@@ -1,6 +1,6 @@
 import { Stack, Tabs, usePathname, useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -193,8 +193,8 @@ function tabIcon(name: TabName, IconCmp: Icon) {
     return (
       <View style={styles.tabIcon}>
         {focused ? (
-          <Svg width={16} height={9} viewBox="0 0 16 9" style={styles.tabMarker}>
-            <Path d="M0 0H16V3L8 9L0 3Z" fill={colors.brandTab} />
+          <Svg width={14} height={6} viewBox="0 0 14 6" style={styles.tabMarker}>
+            <Path d="M0 0H14V1L7 6L0 1Z" fill={colors.brandTab} />
           </Svg>
         ) : null}
         <IconCmp size={iconSize.lg} color={focused ? colors.text : colors.mutedText} weight={focused ? 'fill' : 'regular'} />
@@ -265,8 +265,18 @@ export function AppTabs() {
         tabBarItemStyle: { paddingTop: 0 },
       }}
     >
-      {TABS.map((t) => (
-        <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, tabBarIcon: t.icon, tabBarLabel: t.label }} />
+      {TABS.map((t, i) => (
+        <Tabs.Screen
+          key={t.name}
+          name={t.name}
+          options={{
+            title: t.title,
+            tabBarIcon: t.icon,
+            tabBarLabel: t.label,
+            // VoiceOver reads the position; the default would count the two hidden tabs as well.
+            tabBarAccessibilityLabel: Platform.OS === 'ios' ? `${t.title}, tab, ${i + 1} of ${TABS.length}` : undefined,
+          }}
+        />
       ))}
       <Tabs.Screen name="vehicles/index" options={{ href: null }} />
       <Tabs.Screen name="clients/index" options={{ href: null }} />
@@ -300,5 +310,5 @@ const styles = StyleSheet.create({
   user: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 6, borderRadius: radius.control },
   userText: { flex: 1, minWidth: 0 },
   tabIcon: { alignItems: 'center', justifyContent: 'center', width: 48, height: 34 },
-  tabMarker: { position: 'absolute', top: -5 },
+  tabMarker: { position: 'absolute', top: -2 },
 });
