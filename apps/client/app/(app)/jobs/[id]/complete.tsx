@@ -11,6 +11,7 @@ import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { ErrorState, Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
+import { TextLink } from '@/src/components/ui/TextLink';
 import { useToast } from '@/src/components/ui/Toast';
 import { ToggleRow } from '@/src/components/ui/ToggleRow';
 import { Txt } from '@/src/components/ui/Txt';
@@ -42,7 +43,9 @@ export default function CompleteJobScreen() {
 
   useEffect(() => {
     if (job) setResets(job.resets_service_schedule ?? job.type === 'service');
-  }, [job]);
+    // Only when the job first loads: a refresh must not undo the choice made here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job?.id]);
 
   const trail = [
     { label: 'Jobs', href: '/jobs' },
@@ -63,6 +66,11 @@ export default function CompleteJobScreen() {
   const odometer = job.vehicle?.odometer_value ?? 0;
   const lowMileage = job.mileage != null && job.mileage < odometer;
   const reasonError = pending.length && reason.trim().length < MIN_REASON ? 'Say why these tasks were left.' : undefined;
+
+  // The API schedules a reminder under the same two conditions.
+  const client = job.client;
+  const optedOut = client?.service_email_preference === 'disabled';
+  const willRemind = !!client?.email && !optedOut;
 
   if (job.status === 'completed' || job.status === 'cancelled') {
     return (
@@ -179,10 +187,29 @@ export default function CompleteJobScreen() {
           <Panel>
             <ToggleRow
               label="Schedule the next service"
-              hint="Counts from this job’s date and sets the client’s reminder. Turn off for partial work."
+              hint={
+                willRemind
+                  ? 'Counts from this job’s date and schedules a reminder for the client. Turn off for partial work.'
+                  : 'Counts from this job’s date. Turn off for partial work.'
+              }
               value={resets}
               onChange={setResets}
             />
+            {resets && client && !willRemind ? (
+              optedOut ? (
+                <Notice tone="info" title="No reminder for this client">
+                  They opted out of service emails. The next service date is still set.
+                </Notice>
+              ) : (
+                <Notice
+                  tone="warning"
+                  title="No reminder for this client"
+                  action={<TextLink label="Add email" accessibilityLabel="Add an email address for this client" href={`/clients/${client.id}/edit`} />}
+                >
+                  They have no email address. The next service date is still set.
+                </Notice>
+              )
+            ) : null}
           </Panel>
         </Section>
       ) : null}
