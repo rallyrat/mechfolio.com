@@ -14,6 +14,7 @@ use App\Models\WorkJob;
 use App\Services\WorkJobWorkflowService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class WorkJobController extends Controller
@@ -76,7 +77,9 @@ class WorkJobController extends Controller
             'resets_service_schedule' => $validated['resets_service_schedule'] ?? ($validated['type'] === 'service'),
         ]);
 
-        $this->workflow->seedChecklistFromTemplate($job);
+        if ($job->type === JobType::Service) {
+            $this->workflow->seedChecklistFromTemplate($job);
+        }
 
         return ApiResponse::success($job->load('checklistItems'), status: 201);
     }
@@ -120,9 +123,15 @@ class WorkJobController extends Controller
             $validated['status'] = JobStatus::from($validated['status']);
         }
 
+        $typeBefore = $workJob->type;
         $workJob->fill($validated);
         $this->bumpVersion($workJob);
-        $workJob->save();
+        DB::transaction(function () use ($workJob, $typeBefore, $validated) {
+            if ($workJob->type !== $typeBefore) {
+                $this->workflow->applyTypeChange($workJob, $validated['resets_service_schedule'] ?? null);
+            }
+            $workJob->save();
+        });
 
         return ApiResponse::success($workJob->fresh()->load('checklistItems'));
     }

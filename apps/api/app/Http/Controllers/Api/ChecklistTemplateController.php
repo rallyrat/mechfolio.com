@@ -66,7 +66,7 @@ class ChecklistTemplateController extends Controller
                 ->exists();
             if (! $otherActive) {
                 return ApiResponse::error(
-                    'Keep at least one active checklist template so new jobs receive checklist items.',
+                    'Keep at least one active checklist template so new service jobs receive checklist items.',
                     status: 422,
                 );
             }

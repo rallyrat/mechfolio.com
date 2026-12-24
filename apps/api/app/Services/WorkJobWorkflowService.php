@@ -23,26 +23,54 @@ final class WorkJobWorkflowService
         private readonly AuditService $auditService,
     ) {}
 
+    /**
+     * Copy the active template's tasks to the job, after any tasks it already has.
+     * Template tasks that are already on the job are not added twice.
+     */
     public function seedChecklistFromTemplate(WorkJob $job): void
     {
-        if ($job->checklistItems()->exists()) {
-            return;
-        }
-
         $template = ChecklistTemplate::query()->where('is_active', true)->with('items')->first();
         if ($template === null) {
             return;
         }
 
+        $present = $job->checklistItems()->where('is_custom', false)->pluck('label')->all();
+        $offset = (int) $job->checklistItems()->max('position');
+
         foreach ($template->items as $index => $item) {
+            if (in_array($item->label, $present, true)) {
+                continue;
+            }
             JobChecklistItem::query()->create([
                 'work_job_id' => $job->id,
                 'label' => $item->label,
                 'status' => ChecklistItemStatus::Pending,
-                'position' => $item->position ?: $index,
+                'position' => $offset + ($item->position ?: $index),
                 'is_custom' => false,
             ]);
         }
+    }
+
+    /**
+     * Only service jobs carry the template's tasks and schedule the next service.
+     * Leaving "service" removes the template tasks nobody has touched; work already recorded stays.
+     */
+    public function applyTypeChange(WorkJob $job, ?bool $resetsSchedule = null): void
+    {
+        $isService = $job->type === JobType::Service;
+        $job->resets_service_schedule = $resetsSchedule ?? $isService;
+
+        if ($isService) {
+            $this->seedChecklistFromTemplate($job);
+
+            return;
+        }
+
+        $job->checklistItems()
+            ->where('is_custom', false)
+            ->where('status', ChecklistItemStatus::Pending)
+            ->where(fn ($q) => $q->whereNull('notes')->orWhere('notes', ''))
+            ->delete();
     }
 
     /**
