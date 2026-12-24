@@ -1,57 +1,49 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import React from 'react';
 
 import { listJobs } from '@/src/api/jobs';
-import type { WorkJob } from '@/src/api/types';
-import { ListRow } from '@/src/components/ui/ListRow';
-import { LoadingState } from '@/src/components/ui/LoadingState';
-import { StatusBadge } from '@/src/components/ui/StatusBadge';
-import { useResponsive } from '@/src/hooks/useResponsive';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { formatDate } from '@/src/utils/format';
-import { radius, spacing } from '@/src/theme/tokens';
+import { ListGroup } from '@/src/components/ui/List';
+import { ListFooter } from '@/src/components/ui/ListFooter';
+import { ListSkeleton } from '@/src/components/ui/Skeleton';
+import { EmptyState, ErrorState } from '@/src/components/ui/States';
+import { JobRow } from '@/src/features/records/rows';
+import { VehicleFrame } from '@/src/features/vehicles/VehicleFrame';
+import { usePagedList } from '@/src/hooks/usePagedList';
 
 export default function VehicleHistoryTab() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const vehicleId = Number(id);
-  const router = useRouter();
-  const { colors } = useTheme();
-  const { pageInset } = useResponsive();
-  const [jobs, setJobs] = useState<WorkJob[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    listJobs({ vehicle_id: vehicleId })
-      .then((p) => setJobs(p.data))
-      .finally(() => setLoading(false));
-  }, [vehicleId]);
-
-  if (loading) return <LoadingState />;
+  const jobs = usePagedList((page) => listJobs({ vehicle_id: vehicleId, page }), [vehicleId], 'Job history didn’t load.');
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: pageInset }}
-    >
-      <View style={[styles.group, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-        {jobs.map((job) => (
-          <ListRow
-            key={job.id}
-            title={`${job.type} · ${formatDate(job.performed_on)}`}
-            meta={<StatusBadge kind="job" status={job.status} />}
-            onPress={() => router.push(`/(app)/jobs/${job.id}`)}
-          />
-        ))}
-      </View>
-    </ScrollView>
+    <VehicleFrame tab="history" onRefresh={jobs.refresh}>
+      {() =>
+        jobs.items ? (
+          jobs.items.length ? (
+            <>
+              <ListGroup>
+                {jobs.items.map((j) => (
+                  <JobRow key={j.id} job={j} vehicle={false} />
+                ))}
+              </ListGroup>
+              <ListFooter
+                shown={jobs.items.length}
+                total={jobs.total}
+                noun={['job', 'jobs']}
+                hasMore={jobs.hasMore}
+                loading={jobs.loadingMore}
+                onMore={jobs.loadMore}
+              />
+            </>
+          ) : (
+            <EmptyState title="No jobs yet" message="Every job on this vehicle is listed here, newest first." />
+          )
+        ) : jobs.error ? (
+          <ErrorState message={jobs.error} onRetry={jobs.retry} />
+        ) : (
+          <ListSkeleton rows={5} plate={false} />
+        )
+      }
+    </VehicleFrame>
   );
 }
-
-const styles = StyleSheet.create({
-  group: {
-    borderRadius: radius.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-});

@@ -1,63 +1,100 @@
 import { usePathname } from 'expo-router';
 import React from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BrakeDrawing } from '@/src/components/auth/BrakeDrawing';
+import { Logo } from '@/src/components/brand/Logo';
 import { SeoHead } from '@/src/components/SeoHead';
+import { Txt } from '@/src/components/ui/Txt';
+import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { fontFamily, spacing, typography } from '@/src/theme/tokens';
+import { spacing } from '@/src/theme/tokens';
 
 type Props = {
-  title?: string;
+  title: string;
   subtitle?: string;
   children: React.ReactNode;
 };
 
-export function AuthScreenLayout({ title = 'Mechfolio', subtitle, children }: Props) {
-  const { colors, scheme } = useTheme();
+/**
+ * A real <form> on the web, which is what password managers look for. Submitting is handled by the
+ * fields and button, so the browser's own submit is cancelled.
+ */
+export function AuthForm({ children }: { children: React.ReactNode }) {
+  if (Platform.OS !== 'web') return <View style={styles.fields}>{children}</View>;
+  return React.createElement(
+    'form',
+    {
+      method: 'post',
+      noValidate: true,
+      onSubmit: (e: { preventDefault: () => void }) => e.preventDefault(),
+      style: { display: 'flex', flexDirection: 'column', gap: spacing.lg + 2, margin: 0 },
+    },
+    children,
+  );
+}
+
+const PANEL = '#17191C';
+
+/** Phone and tablet: just the form. Desktop: the form beside the brand drawing. */
+export function AuthScreenLayout({ title, subtitle, children }: Props) {
+  const { colors } = useTheme();
+  const { isDesktop, isMobile, width, height } = useResponsive();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
-
-  const wash =
-    scheme === 'dark'
-      ? ['#111315', '#14201A']
-      : ['#E8EEEA', '#F4F6F5'];
-
-  const seoTitle = title === 'Mechfolio' ? 'Sign in' : title;
+  const panelWidth = Math.min(width * 0.48, 920);
+  const drawing = Math.max(height * 1.02, panelWidth * 1.12);
 
   return (
-    <View style={[styles.root, { backgroundColor: wash[1] }]}>
+    <View style={[styles.root, { backgroundColor: isDesktop ? colors.surface : colors.background }]}>
       <SeoHead
-        title={seoTitle}
+        title={title}
         description={subtitle ?? 'Sign in to your Mechfolio garage workspace.'}
         path={pathname || '/login'}
         noIndex
       />
-      <View style={[styles.wash, { backgroundColor: wash[0], opacity: 0.35 }]} />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      {isDesktop ? (
+        <View style={[styles.panel, { width: panelWidth, backgroundColor: PANEL }]}>
+          <View
+            aria-hidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            style={{ position: 'absolute', left: panelWidth * 0.62 - drawing / 2, top: height * 0.56 - drawing / 2 }}
+          >
+            <BrakeDrawing size={drawing} />
+          </View>
+          <View style={styles.panelLogo}>
+            <Logo height={32} tone="onDark" />
+          </View>
+        </View>
+      ) : null}
+
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             styles.scroll,
-            { paddingTop: insets.top + spacing.xxxl, paddingBottom: insets.bottom + spacing.xl },
+            !isMobile && styles.scrollCentred,
+            {
+              paddingTop: insets.top + (isMobile ? spacing.xxxl : spacing.xxl),
+              paddingBottom: insets.bottom + spacing.xxl,
+            },
           ]}
-          keyboardShouldPersistTaps="handled"
         >
-          <Text style={[styles.hero, { color: colors.accent }]} accessibilityRole="header">
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text style={[styles.sub, { color: colors.mutedText }]}>{subtitle}</Text>
-          ) : null}
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            {children}
+          <View style={styles.form}>
+            {isDesktop ? null : (
+              <View style={styles.formLogo}>
+                <Logo height={34} />
+              </View>
+            )}
+            <View style={styles.heading}>
+              <Txt variant={isMobile ? 'title' : 'display'} level={1}>
+                {title}
+              </Txt>
+              {subtitle ? <Txt tone="muted">{subtitle}</Txt> : null}
+            </View>
+            <View style={styles.fields}>{children}</View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -66,37 +103,14 @@ export function AuthScreenLayout({ title = 'Mechfolio', subtitle, children }: Pr
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  wash: {
-    ...StyleSheet.absoluteFill,
-  },
-  flex: {
-    flex: 1,
-  },
-  scroll: {
-    paddingHorizontal: spacing.xl,
-    maxWidth: 480,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  hero: {
-    fontFamily: fontFamily.bold,
-    fontSize: 40,
-    lineHeight: 44,
-    marginBottom: spacing.sm,
-  },
-  sub: {
-    fontFamily: fontFamily.regular,
-    fontSize: typography.body,
-    marginBottom: spacing.xl,
-    lineHeight: typography.body * 1.5,
-  },
-  card: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: spacing.xl,
-    gap: spacing.lg,
-  },
+  root: { flex: 1, flexDirection: 'row' },
+  flex: { flex: 1 },
+  panel: { overflow: 'hidden' },
+  panelLogo: { position: 'absolute', left: 40, top: 40 },
+  scroll: { flexGrow: 1, paddingHorizontal: spacing.xl, alignItems: 'center' },
+  scrollCentred: { justifyContent: 'center' },
+  form: { width: '100%', maxWidth: 392 },
+  formLogo: { marginBottom: spacing.xxxl },
+  heading: { gap: 6, marginBottom: 28 },
+  fields: { gap: spacing.lg + 2 },
 });

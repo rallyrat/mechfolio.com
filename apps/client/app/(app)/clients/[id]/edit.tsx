@@ -1,142 +1,149 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
 
-import { archiveClient, getClient, updateClient } from '@/src/api/clients';
 import { ApiError } from '@/src/api/client';
+import { archiveClient, getClient, updateClient } from '@/src/api/clients';
+import type { Client } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
-import { ErrorState } from '@/src/components/ui/ErrorState';
-import { LoadingState } from '@/src/components/ui/LoadingState';
-import { SaveIndicator, type SaveState } from '@/src/components/ui/SaveIndicator';
-import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
-import { TextField } from '@/src/components/ui/TextField';
-import { useResponsive } from '@/src/hooks/useResponsive';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { spacing } from '@/src/theme/tokens';
-import { clientDisplayName, fieldErrors } from '@/src/utils/format';
+import { FormFooter } from '@/src/components/ui/FormFooter';
+import { Panel, Section } from '@/src/components/ui/List';
+import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
+import { ListSkeleton } from '@/src/components/ui/Skeleton';
+import { ErrorState, Notice } from '@/src/components/ui/States';
+import { useToast } from '@/src/components/ui/Toast';
+import { Txt } from '@/src/components/ui/Txt';
+import { checkClient, ClientFields, clientValues, emptyClient } from '@/src/features/records/ClientFields';
+import { nullable, useForm } from '@/src/hooks/useForm';
+import { useGoBack } from '@/src/hooks/useGoBack';
+import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
+import { errorMessage } from '@/src/utils/errors';
+import { clientDisplayName } from '@/src/utils/format';
 
 export default function EditClientScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const clientId = Number(id);
   const router = useRouter();
-  const { colors } = useTheme();
-  const { pageInset } = useResponsive();
-  const [version, setVersion] = useState(0);
-  const [firstName, setFirstName] = useState('');
-  const [surname, setSurname] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [notes, setNotes] = useState('');
-  const [dirty, setDirty] = useState(false);
-  const [saveState, setSaveState] = useState<SaveState>('idle');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
-  const [confirmArchive, setConfirmArchive] = useState(false);
+  const toast = useToast();
+  const goBack = useGoBack(`/clients/${id}`);
+  const [client, setClient] = useState<Client | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const form = useForm(emptyClient);
+  const { values, reset, check, fail, error, setError, dirty } = form;
+  const { dialog, release } = useUnsavedChanges(dirty);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoadError(null);
     try {
       const c = await getClient(clientId);
-      setFirstName(c.first_name);
-      setSurname(c.surname);
-      setEmail(c.email ?? '');
-      setPhone(c.phone ?? '');
-      setAddress(c.address ?? '');
-      setNotes(c.notes ?? '');
-      setVersion(c.version);
-      setDirty(false);
+      setClient(c);
+      reset(clientValues(c));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
-    } finally {
-      setLoading(false);
+      setLoadError(errorMessage(e, 'This client didn’t load.'));
     }
-  }, [clientId]);
+  }, [clientId, reset]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const markDirty =
-    (setter: React.Dispatch<React.SetStateAction<string>>) => (v: string) => {
-      setter(v);
-      setDirty(true);
-      setSaveState('idle');
-    };
+  const conflict = async () => {
+    await load();
+    setError('Someone else changed this client. Their version is shown now; make your changes again.');
+  };
 
   const save = async () => {
-    setSaveState('saving');
-    setFieldErr({});
+    if (!client || !check(checkClient(values))) return;
+    setSaving(true);
     try {
-      const updated = await updateClient(clientId, {
-        first_name: firstName,
-        surname,
-        email: email || null,
-        phone: phone || null,
-        address: address || null,
-        notes: notes || null,
-        version,
+      await updateClient(clientId, {
+        first_name: values.first_name.trim(),
+        surname: values.surname.trim(),
+        email: nullable(values.email),
+        phone: nullable(values.phone),
+        address: nullable(values.address),
+        notes: nullable(values.notes),
+        service_email_preference: values.service_emails ? 'enabled' : 'disabled',
+        version: client.version,
       });
-      setVersion(updated.version);
-      setDirty(false);
-      setSaveState('saved');
+      toast.success('Client updated.');
+      release(goBack);
     } catch (e) {
-      setSaveState('error');
-      if (e instanceof ApiError) {
-        setFieldErr(fieldErrors(e.errors));
-        if (e.isVersionConflict) load();
-      }
+      if (e instanceof ApiError && e.isVersionConflict) await conflict();
+      else fail(e, 'The changes weren’t saved.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  if (loading) return <LoadingState />;
-  if (error) return <ErrorState message={error} onRetry={load} />;
+  const archive = async () => {
+    if (!client) return;
+    setArchiving(true);
+    try {
+      await archiveClient(clientId, client.version);
+      toast.success(`${clientDisplayName(client)} archived.`);
+      release(() => router.replace('/clients'));
+    } catch (e) {
+      if (e instanceof ApiError && e.isVersionConflict) await conflict();
+      else setError(errorMessage(e, 'The client wasn’t archived.'));
+    } finally {
+      setArchiving(false);
+      setConfirming(false);
+    }
+  };
 
+  const name = client ? clientDisplayName(client) : 'Client';
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: pageInset, gap: spacing.md, paddingBottom: spacing.xxxl }}
-      keyboardShouldPersistTaps="handled"
+    <Screen
+      width="form"
+      notice={error ? <Notice tone="error">{error}</Notice> : undefined}
+      footer={client ? <FormFooter label="Save changes" onSave={save} onCancel={goBack} saving={saving} disabled={!dirty} /> : undefined}
+      overlay={
+        <>
+          {dialog}
+          <ConfirmDialog
+            visible={confirming}
+            title={`Archive ${name}?`}
+            message="They disappear from search and lists. Vehicles and job history are kept."
+            confirmLabel="Archive"
+            destructive
+            loading={archiving}
+            onCancel={() => setConfirming(false)}
+            onConfirm={archive}
+          />
+        </>
+      }
     >
-      <ScreenHeader title={`Edit ${clientDisplayName({ first_name: firstName, surname })}`} />
-      {dirty ? (
-        <Text style={{ color: colors.warning }}>You have unsaved changes.</Text>
-      ) : null}
-      <Text style={{ color: colors.mutedText }}>
-        Keep at least one contact method. Without an email, service reminder emails cannot be sent.
-      </Text>
-      <TextField label="First name" value={firstName} onChangeText={markDirty(setFirstName)} error={fieldErr.first_name} />
-      <TextField label="Surname" value={surname} onChangeText={markDirty(setSurname)} error={fieldErr.surname} />
-      <TextField label="Phone" value={phone} onChangeText={markDirty(setPhone)} error={fieldErr.phone} keyboardType="phone-pad" />
-      <TextField
-        label="Email"
-        value={email}
-        onChangeText={markDirty(setEmail)}
-        autoCapitalize="none"
-        keyboardType="email-address"
-        error={fieldErr.email}
-        hint={!email.trim() ? 'Email reminders cannot be sent without a client email.' : undefined}
+      <ScreenHeader
+        title={`Edit ${name}`}
+        crumb="Edit"
+        trail={[
+          { label: 'Clients', href: '/clients' },
+          { label: name, href: `/clients/${id}` },
+        ]}
       />
-      <TextField label="Address" value={address} onChangeText={markDirty(setAddress)} multiline />
-      <TextField label="Notes" value={notes} onChangeText={markDirty(setNotes)} multiline />
-      <SaveIndicator state={saveState} />
-      <Button label="Save changes" onPress={save} />
-      <Button label="Archive client" variant="danger" onPress={() => setConfirmArchive(true)} />
-      <ConfirmDialog
-        visible={confirmArchive}
-        title="Archive client?"
-        message="Archived clients are hidden from search but history is kept."
-        destructive
-        confirmLabel="Archive"
-        onCancel={() => setConfirmArchive(false)}
-        onConfirm={async () => {
-          await archiveClient(clientId, version);
-          setConfirmArchive(false);
-          router.back();
-        }}
-      />
-    </ScrollView>
+      {client ? (
+        <>
+          <ClientFields form={form} />
+          {client.archived_at ? null : (
+            <Section title="Archive">
+              <Panel>
+                <Txt variant="secondary" tone="muted">
+                  For clients who no longer use the garage. Their history is kept.
+                </Txt>
+                <Button label="Archive client" variant="dangerGhost" onPress={() => setConfirming(true)} style={{ alignSelf: 'flex-start', marginLeft: -16 }} />
+              </Panel>
+            </Section>
+          )}
+        </>
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : (
+        <ListSkeleton rows={6} plate={false} />
+      )}
+    </Screen>
   );
 }

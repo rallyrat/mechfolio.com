@@ -1,84 +1,93 @@
-import { Link, useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { useRouter } from 'expo-router';
+import React, { useRef, useState } from 'react';
+import { Pressable, StyleSheet, type TextInput } from 'react-native';
 
 import { ApiError } from '@/src/api/client';
 import { useAuth } from '@/src/auth/AuthContext';
-import { AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
+import { AuthForm, AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
 import { Button } from '@/src/components/ui/Button';
+import { Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { fontFamily, typography } from '@/src/theme/tokens';
-import { fieldErrors } from '@/src/utils/format';
+import { Txt } from '@/src/components/ui/Txt';
+import { isEmail, useForm } from '@/src/hooks/useForm';
+import { useLinkProps } from '@/src/utils/links';
 
 export default function LoginScreen() {
   const { login } = useAuth();
   const router = useRouter();
-  const { colors } = useTheme();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const remember = true;
+  const link = useLinkProps();
+  const passwordRef = useRef<TextInput>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const { values, set, errors, error, setError, check, fail } = useForm({ email: '', password: '' });
 
-  const onSubmit = async () => {
-    setLoading(true);
+  const submit = async () => {
+    if (loading) return;
+    const ok = check({
+      email: !values.email.trim() ? 'Enter your email.' : !isEmail(values.email) ? 'Enter a complete email, like name@garage.com.' : undefined,
+      password: values.password ? undefined : 'Enter your password.',
+    });
     setError(null);
-    setFieldErr({});
+    if (!ok) return;
+    setLoading(true);
     try {
-      const user = await login(email, password, remember);
-      if (!user.is_active) {
+      const user = await login(values.email, values.password, true);
+      router.replace(user.is_active ? '/(app)/search' : '/(auth)/deactivated');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
         router.replace('/(auth)/deactivated');
         return;
       }
-      router.replace('/(app)/search');
-    } catch (e) {
-      if (e instanceof ApiError) {
-        setError(e.message);
-        setFieldErr(fieldErrors(e.errors));
-        if (e.status === 403) router.replace('/(auth)/deactivated');
-      } else {
-        setError('Could not sign in. Check your connection and try again.');
-      }
+      // The server reports a wrong password against the email field. Show it once, above the form.
+      setError(null);
+      if (e instanceof ApiError && e.status === 422) setError('That email and password don’t match. Check both and try again.');
+      else fail(e, 'Couldn’t sign in.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <AuthScreenLayout title="Mechfolio" subtitle="Sign in to your garage workspace.">
-      <TextField
-        label="Email"
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoComplete="email"
-        error={fieldErr.email}
-      />
-      <TextField
-        label="Password"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        autoComplete="password"
-        error={fieldErr.password}
-      />
-      {error ? (
-        <Text style={{ color: colors.error, fontFamily: fontFamily.regular }}>{error}</Text>
-      ) : null}
-      <Button label="Sign in" onPress={onSubmit} loading={loading} />
-      <Link href="/(auth)/forgot-password" style={styles.link}>
-        <Text style={{ color: colors.accent, fontFamily: fontFamily.medium }}>Forgot password?</Text>
-      </Link>
+    <AuthScreenLayout title="Sign in" subtitle="Your garage’s vehicles, jobs and service reminders.">
+      <AuthForm>
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <TextField
+          label="Email"
+          value={values.email}
+          onChangeText={set('email')}
+          keyboardType="email-address"
+          inputMode="email"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username"
+          textContentType="username"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          error={errors.email}
+        />
+        <TextField
+          ref={passwordRef}
+          label="Password"
+          value={values.password}
+          onChangeText={set('password')}
+          secureTextEntry
+          autoComplete="current-password"
+          textContentType="password"
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          error={errors.password}
+        />
+        <Button label="Sign in" onPress={submit} loading={loading} block />
+        <Pressable {...link('/forgot-password')} style={styles.link}>
+          <Txt variant="label" tone="accent">
+            Forgot password?
+          </Txt>
+        </Pressable>
+      </AuthForm>
     </AuthScreenLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  link: {
-    alignSelf: 'center',
-    paddingVertical: 8,
-  },
+  link: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
 });

@@ -1,81 +1,90 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React from 'react';
+import { Linking } from 'react-native';
 
 import { getClient } from '@/src/api/clients';
-import type { Client } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
-import { ErrorState } from '@/src/components/ui/ErrorState';
-import { ListRow } from '@/src/components/ui/ListRow';
-import { LoadingState } from '@/src/components/ui/LoadingState';
-import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
-import { useResponsive } from '@/src/hooks/useResponsive';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { clientDisplayName, vehicleTitle } from '@/src/utils/format';
-import { radius, spacing } from '@/src/theme/tokens';
+import { EnvelopeSimpleIcon, PencilSimpleIcon, PhoneIcon, PlusIcon } from '@/src/components/ui/icons';
+import { DetailList, ListGroup, Section } from '@/src/components/ui/List';
+import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
+import { ListSkeleton } from '@/src/components/ui/Skeleton';
+import { EmptyState, ErrorState } from '@/src/components/ui/States';
+import { StatusBadge } from '@/src/components/ui/StatusBadge';
+import { VehicleRow } from '@/src/features/records/rows';
+import { useResource } from '@/src/hooks/useResource';
+import { clientDisplayName } from '@/src/utils/format';
+
+const TRAIL = [{ label: 'Clients', href: '/clients' }];
 
 export default function ClientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const clientId = Number(id);
   const router = useRouter();
-  const { colors } = useTheme();
-  const { pageInset } = useResponsive();
-  const [client, setClient] = useState<Client | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: client, error, retry, refresh, refreshing } = useResource(
+    () => getClient(Number(id)),
+    [id],
+    'This client didn’t load.',
+  );
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setClient(await getClient(clientId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load client');
-    } finally {
-      setLoading(false);
-    }
-  }, [clientId]);
+  if (!client) {
+    return (
+      <Screen>
+        <ScreenHeader title="Client" trail={TRAIL} />
+        {error ? <ErrorState message={error} onRetry={retry} /> : <ListSkeleton rows={4} plate={false} />}
+      </Screen>
+    );
+  }
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  if (loading) return <LoadingState />;
-  if (error || !client) return <ErrorState message={error ?? 'Client not found'} onRetry={load} />;
+  const addVehicle = () => router.push({ pathname: '/vehicles/new', params: { client_id: String(client.id) } });
+  const vehicles = client.vehicles ?? [];
+  const reminders = !client.email
+    ? 'Off. No email address'
+    : client.service_email_preference === 'disabled'
+      ? 'Off'
+      : 'On';
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: pageInset, paddingBottom: spacing.xxxl }}
-    >
+    <Screen refreshing={refreshing} onRefresh={refresh}>
       <ScreenHeader
         title={clientDisplayName(client)}
-        subtitle={[client.phone, client.email].filter(Boolean).join(' · ') || undefined}
-        trailing={
-          <Button label="Edit" variant="secondary" onPress={() => router.push(`/(app)/clients/${client.id}/edit`)} />
+        trail={TRAIL}
+        badge={client.archived_at ? <StatusBadge kind="custom" tone="muted" label="Archived" /> : undefined}
+        actions={
+          <>
+            {client.phone ? (
+              <Button label="Call" icon={PhoneIcon} variant="secondary" onPress={() => Linking.openURL(`tel:${client.phone?.replace(/[^\d+]/g, '')}`)} />
+            ) : null}
+            {client.email ? (
+              <Button label="Email" icon={EnvelopeSimpleIcon} variant="secondary" onPress={() => Linking.openURL(`mailto:${client.email}`)} />
+            ) : null}
+            <Button label="Edit" icon={PencilSimpleIcon} variant="secondary" onPress={() => router.push(`/clients/${client.id}/edit`)} />
+          </>
         }
       />
-      <View style={[styles.group, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-        {(client.vehicles ?? []).map((v) => (
-          <ListRow
-            key={v.id}
-            title={vehicleTitle(v)}
-            onPress={() => router.push(`/(app)/vehicles/${v.id}`)}
-          />
-        ))}
-      </View>
-      <Button
-        label="Add vehicle"
-        onPress={() => router.push({ pathname: '/(app)/vehicles/new', params: { client_id: String(client.id) } })}
-        style={{ marginTop: spacing.lg }}
-      />
-    </ScrollView>
+      <Section
+        title="Vehicles"
+        action={vehicles.length ? <Button label="Add vehicle" icon={PlusIcon} variant="secondary" onPress={addVehicle} /> : undefined}
+      >
+        {vehicles.length ? (
+          <ListGroup>
+            {vehicles.map((v) => (
+              <VehicleRow key={v.id} vehicle={v} owner={false} href={`/vehicles/${v.id}`} />
+            ))}
+          </ListGroup>
+        ) : (
+          <EmptyState title="No vehicles yet" message="Add the first vehicle to start its service history." action={<Button label="Add vehicle" icon={PlusIcon} onPress={addVehicle} />} />
+        )}
+      </Section>
+      <Section title="Details">
+        <DetailList
+          items={[
+            { label: 'Phone', value: client.phone ?? 'Not given' },
+            { label: 'Email', value: client.email ?? 'Not given' },
+            ...(client.address ? [{ label: 'Address', value: client.address }] : []),
+            { label: 'Reminders', value: reminders },
+            ...(client.notes ? [{ label: 'Notes', value: client.notes }] : []),
+          ]}
+        />
+      </Section>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  group: {
-    borderRadius: radius.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-});
