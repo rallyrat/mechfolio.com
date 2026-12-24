@@ -20,11 +20,9 @@ export function VehicleRow({ vehicle: v, owner = true, ...nav }: { vehicle: Vehi
     <ListRow
       {...nav}
       testID={`vehicle-${v.id}`}
-      accessibilityLabel={`${v.plate_display}, ${vehicleName(v)}${v.client ? `, ${clientDisplayName(v.client)}` : ''}`}
       leading={<RegPlate value={v.plate_display} />}
       title={vehicleName(v)}
-      subtitleLines={1}
-      subtitle={join(owner && v.client && clientDisplayName(v.client), formatDistance(v.odometer_value, v.odometer_unit))}
+      subtitle={owner && v.client ? clientDisplayName(v.client) : formatDistance(v.odometer_value, v.odometer_unit)}
       below={
         open ? (
           <StatusBadge kind="job" status={open.status} />

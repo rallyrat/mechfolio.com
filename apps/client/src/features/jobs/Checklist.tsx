@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { addChecklistItem, updateChecklistItem } from '@/src/api/jobs';

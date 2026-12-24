@@ -29,7 +29,7 @@ export function reminderTiming(r: ReminderDelivery): string {
       return reason(r) ?? 'Email cancelled';
     default:
       return r.scheduled_send_on.slice(0, 10) < todayIso()
-        ? `Email waiting since ${formatDate(r.scheduled_send_on)}`
+        ? `Email was due ${formatDate(r.scheduled_send_on)}`
         : `Email goes out ${formatDate(r.scheduled_send_on)}`;
   }
 }

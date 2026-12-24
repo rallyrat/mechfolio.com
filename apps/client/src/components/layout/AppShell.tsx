@@ -136,7 +136,6 @@ function Sidebar({ compact }: { compact: boolean }) {
         <View style={[styles.userRow, { borderTopColor: colors.border }]}>
           <Pressable
             {...link('/more/account', { mode: isTabRoute(pathname) ? 'navigate' : 'dismissTo' })}
-            accessibilityLabel={`Your account, ${user.name}`}
             style={(state) => [
               styles.user,
               { backgroundColor: (state as PressState).hovered ? colors.surfaceMuted : 'transparent' },
@@ -149,7 +148,7 @@ function Sidebar({ compact }: { compact: boolean }) {
                 {user.name}
               </Txt>
               <Txt variant="caption" tone="muted" numberOfLines={1}>
-                Account and theme
+                Your account
               </Txt>
             </View>
           </Pressable>

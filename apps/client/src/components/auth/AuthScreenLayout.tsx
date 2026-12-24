@@ -39,7 +39,7 @@ const PANEL = '#17191C';
 
 /** Phone and tablet: just the form. Desktop: the form beside the brand drawing. */
 export function AuthScreenLayout({ title, subtitle, children }: Props) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const { isDesktop, isMobile, width, height } = useResponsive();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
@@ -47,7 +47,7 @@ export function AuthScreenLayout({ title, subtitle, children }: Props) {
   const drawing = Math.max(height * 1.02, panelWidth * 1.12);
 
   return (
-    <View style={[styles.root, { backgroundColor: isDesktop ? colors.surface : colors.background }]}>
+    <View role="main" style={[styles.root, { backgroundColor: isDesktop && scheme === 'light' ? colors.surface : colors.background }]}>
       <SeoHead
         title={title}
         description={subtitle ?? 'Sign in to your Mechfolio garage workspace.'}

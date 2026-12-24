@@ -62,18 +62,21 @@ export function StatusBadge(props: Props) {
   const bg = tone === 'muted' ? colors.surfaceMuted : colors[`${tone}Bg`];
 
   return (
-    <View style={[styles.badge, { backgroundColor: bg }]}>
-      {IconCmp ? <IconCmp size={14} color={fg} weight="bold" /> : null}
-      <Txt variant="caption" style={{ color: fg }} numberOfLines={1}>
-        {label}
-      </Txt>
+    // The outer row lets the parent align the badge, while the badge keeps its own width.
+    <View style={styles.wrap}>
+      <View style={[styles.badge, { backgroundColor: bg }]}>
+        {IconCmp ? <IconCmp size={14} color={fg} weight="bold" /> : null}
+        <Txt variant="caption" style={{ color: fg }} numberOfLines={1}>
+          {label}
+        </Txt>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: { flexDirection: 'row' },
   badge: {
-    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,

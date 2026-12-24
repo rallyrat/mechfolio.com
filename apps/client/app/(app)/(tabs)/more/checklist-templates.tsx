@@ -68,7 +68,8 @@ export default function ChecklistTemplatesScreen() {
                   <Button
                     label={t.is_active ? 'Turn off' : 'Use this'}
                     accessibilityLabel={`${t.is_active ? 'Turn off' : 'Use'} ${t.name}`}
-                    variant="secondary"
+                    variant="ghost"
+                    inline
                     loading={busy === t.id}
                     onPress={() => toggle(t)}
                   />

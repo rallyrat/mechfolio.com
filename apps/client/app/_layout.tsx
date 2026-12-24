@@ -16,8 +16,9 @@ import 'react-native-reanimated';
 import { AuthProvider } from '@/src/auth/AuthContext';
 import { ToastProvider } from '@/src/components/ui/Toast';
 import { MechfolioThemeProvider, useTheme } from '@/src/theme/ThemeProvider';
+import { hideWebBoot } from '@/src/utils/boot';
 
-export { ErrorBoundary } from 'expo-router';
+export { CrashScreen as ErrorBoundary } from '@/src/components/CrashScreen';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -30,15 +31,15 @@ export default function RootLayout() {
     BarlowSemiCondensed_600SemiBold,
   });
 
+  // Without the brand fonts the app still works in the system font, so never block on them.
+  const ready = loaded || !!error;
   useEffect(() => {
-    if (error) throw error;
-  }, [error]);
+    if (!ready) return;
+    SplashScreen.hideAsync();
+    hideWebBoot();
+  }, [ready]);
 
-  useEffect(() => {
-    if (loaded) SplashScreen.hideAsync();
-  }, [loaded]);
-
-  if (!loaded) return null;
+  if (!ready) return null;
 
   return (
     <SafeAreaProvider>

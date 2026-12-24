@@ -12,7 +12,7 @@ export default function NotFoundScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <View role="main" style={[styles.root, { backgroundColor: colors.background }]}>
       <SeoHead title="Page not found" description="This Mechfolio page does not exist." path="/404" noIndex />
       <LogoMark size={48} />
       <View style={styles.text}>

@@ -8,17 +8,20 @@ import { useTheme } from '@/src/theme/ThemeProvider';
 export function BootScreen() {
   const { colors } = useTheme();
   return (
-    <View
-      testID="skeleton"
-      accessibilityLabel="Starting Mechfolio"
-      accessibilityRole="progressbar"
-      style={[styles.root, { backgroundColor: colors.background }]}
-    >
-      <LogoMark size={72} />
+    <View role="main" style={styles.fill}>
+      <View
+        testID="skeleton"
+        accessibilityLabel="Starting Mechfolio"
+        accessibilityRole="progressbar"
+        style={[styles.root, { backgroundColor: colors.background }]}
+      >
+        <LogoMark size={72} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   root: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

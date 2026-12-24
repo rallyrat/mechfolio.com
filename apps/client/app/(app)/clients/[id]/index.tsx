@@ -62,7 +62,7 @@ export default function ClientDetailScreen() {
       />
       <Section
         title="Vehicles"
-        action={vehicles.length ? <Button label="Add vehicle" icon={PlusIcon} variant="secondary" onPress={addVehicle} /> : undefined}
+        action={vehicles.length ? <Button label="Add vehicle" icon={PlusIcon} variant="ghost" inline onPress={addVehicle} /> : undefined}
       >
         {vehicles.length ? (
           <ListGroup>
