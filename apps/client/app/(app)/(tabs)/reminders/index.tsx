@@ -42,6 +42,9 @@ const COLUMNS: Column<ReminderDelivery>[] = [
   { key: 'status', title: 'Status', width: 140, render: (r) => <StatusBadge kind="reminder" status={r.status} /> },
 ];
 
+// Every upcoming reminder has the same status, so the column would only repeat the tab.
+const UPCOMING_COLUMNS = COLUMNS.filter((c) => c.key !== 'status');
+
 export default function RemindersIndex() {
   const [bucket, setBucket] = useState<ReminderBucket>('upcoming');
   const list = usePagedList((page) => listReminders({ page }), [], 'Reminders didn’t load.');
@@ -70,7 +73,7 @@ export default function RemindersIndex() {
             <DataTable
               label="Reminders"
               items={shown}
-              columns={COLUMNS}
+              columns={bucket === 'upcoming' ? UPCOMING_COLUMNS : COLUMNS}
               keyOf={(r) => r.id}
               href={(r) => `/vehicles/${r.vehicle_id}/reminders`}
               renderRow={(r) => <ReminderRow reminder={r} show="email" />}

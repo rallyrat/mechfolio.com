@@ -17,6 +17,7 @@ import { StatusBadge } from '@/src/components/ui/StatusBadge';
 import { useToast } from '@/src/components/ui/Toast';
 import { Txt } from '@/src/components/ui/Txt';
 import { useResource } from '@/src/hooks/useResource';
+import { useResponsive } from '@/src/hooks/useResponsive';
 import { spacing } from '@/src/theme/tokens';
 import { errorMessage } from '@/src/utils/errors';
 
@@ -24,6 +25,7 @@ export default function UsersScreen() {
   const router = useRouter();
   const toast = useToast();
   const { user: me } = useAuth();
+  const { isMobile } = useResponsive();
   const { data: users, error, retry, reload, refresh, refreshing } = useResource(listUsers, [], 'The team didn’t load.');
   const [target, setTarget] = useState<User | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -42,6 +44,13 @@ export default function UsersScreen() {
       setTarget(null);
     }
   };
+
+  const action = (u: User) =>
+    u.id === me?.id ? null : u.is_active ? (
+      <Button label="Deactivate" accessibilityLabel={`Deactivate ${u.name}`} variant="ghost" onPress={() => setTarget(u)} />
+    ) : (
+      <Button label="Reactivate" accessibilityLabel={`Reactivate ${u.name}`} variant="secondary" loading={busy === u.id} onPress={() => change(u)} />
+    );
 
   return (
     <Screen
@@ -82,13 +91,10 @@ export default function UsersScreen() {
                 <View style={styles.badges}>
                   <StatusBadge kind="custom" tone="muted" label={u.role === 'developer' ? 'Manager' : 'Staff'} />
                   {u.is_active ? null : <StatusBadge kind="custom" tone="warning" label="Deactivated" />}
+                  {isMobile ? <View style={styles.actionBelow}>{action(u)}</View> : null}
                 </View>
               </View>
-              {u.id === me?.id ? null : u.is_active ? (
-                <Button label="Deactivate" accessibilityLabel={`Deactivate ${u.name}`} variant="ghost" onPress={() => setTarget(u)} />
-              ) : (
-                <Button label="Reactivate" accessibilityLabel={`Reactivate ${u.name}`} variant="secondary" loading={busy === u.id} onPress={() => change(u)} />
-              )}
+              {isMobile ? null : action(u)}
             </View>
           ))}
         </ListGroup>
@@ -105,5 +111,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: spacing.md },
   fill: { flex: 1, minWidth: 0, gap: 1 },
   name: { fontSize: 16, lineHeight: 22 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 5 },
+  actionBelow: { marginLeft: 'auto' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 5 },
 });

@@ -135,7 +135,7 @@ export function VehicleFrame({
   );
   const call = client?.phone ? (
     <Button
-      label={isMobile ? 'Call' : 'Call client'}
+      label="Call"
       accessibilityLabel={`Call ${clientDisplayName(client)}`}
       icon={PhoneIcon}
       variant="secondary"

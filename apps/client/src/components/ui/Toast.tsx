@@ -30,7 +30,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     () => ({ success: (t) => show(t, 'success'), error: (t) => show(t, 'error') }),
     [show],
   );
-  const clear = useCallback(() => setToast(null), []);
+  // By id: a toast that is still fading out must not take its replacement with it.
+  const clear = useCallback((id: number) => setToast((cur) => (cur?.id === id ? null : cur)), []);
 
   return (
     <ToastContext.Provider value={api}>
@@ -42,7 +43,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ToastView({ toast, onDone }: { toast: ToastData; onDone: () => void }) {
+function ToastView({ toast, onDone }: { toast: ToastData; onDone: (id: number) => void }) {
   const insets = useSafeAreaInsets();
   const { isMobile } = useResponsive();
   const reduced = useReducedMotion();
@@ -57,9 +58,9 @@ function ToastView({ toast, onDone }: { toast: ToastData; onDone: () => void }) 
         useNativeDriver: Platform.OS !== 'web',
       });
     to(1).start();
-    const t = setTimeout(() => to(0).start(onDone), toast.tone === 'error' ? 6000 : 3200);
+    const t = setTimeout(() => to(0).start(() => onDone(toast.id)), toast.tone === 'error' ? 6000 : 3200);
     return () => clearTimeout(t);
-  }, [onDone, progress, reduced, toast.tone]);
+  }, [onDone, progress, reduced, toast.id, toast.tone]);
 
   const c = darkColors; // Always dark, so it separates from the page in both themes.
   const IconCmp = toast.tone === 'success' ? CheckCircleIcon : WarningCircleIcon;
@@ -81,7 +82,7 @@ function ToastView({ toast, onDone }: { toast: ToastData; onDone: () => void }) 
       <Txt variant="label" style={[styles.text, { color: c.text }]}>
         {toast.title}
       </Txt>
-      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={onDone} hitSlop={12} style={styles.close}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={() => onDone(toast.id)} style={styles.close}>
         <XIcon size={iconSize.sm} color={c.mutedText} />
       </Pressable>
     </Animated.View>
@@ -109,5 +110,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   text: { flexShrink: 1, paddingVertical: 4 },
-  close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  close: { width: 44, height: 44, marginVertical: -4, alignItems: 'center', justifyContent: 'center' },
 });

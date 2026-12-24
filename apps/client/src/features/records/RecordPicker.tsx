@@ -3,7 +3,6 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import type { Client, SearchResult, Vehicle } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
-import { ListGroup } from '@/src/components/ui/List';
 import { SearchField } from '@/src/components/ui/SearchField';
 import { Field } from '@/src/components/ui/TextField';
 import { Txt } from '@/src/components/ui/Txt';
@@ -38,7 +37,7 @@ function RecordPicker<T>(p: PickerProps<T>) {
   if (p.value) {
     return (
       <Field label={p.label} error={p.error}>
-        <View style={[styles.selected, { borderColor: colors.controlBorder, backgroundColor: colors.surface }]}>
+        <View style={[styles.selected, { backgroundColor: colors.surfaceMuted }]}>
           <View style={styles.fill}>{p.renderRow(p.value, {})}</View>
           <Button label="Change" variant="ghost" onPress={() => p.onChange(null)} />
         </View>
@@ -59,11 +58,13 @@ function RecordPicker<T>(p: PickerProps<T>) {
           <Button label="Try again" variant="secondary" onPress={reload} />
         </View>
       ) : items.length ? (
-        <ListGroup>
-          {items.slice(0, 6).map((it) => (
-            <React.Fragment key={p.keyOf(it)}>{p.renderRow(it, { onPress: () => p.onChange(it) })}</React.Fragment>
+        <View style={styles.results}>
+          {items.slice(0, 6).map((it, i) => (
+            <View key={p.keyOf(it)} style={i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }}>
+              {p.renderRow(it, { onPress: () => p.onChange(it) })}
+            </View>
           ))}
-        </ListGroup>
+        </View>
       ) : pending ? (
         typed ? (
           <ActivityIndicator color={colors.mutedText} style={styles.spinner} />
@@ -117,7 +118,9 @@ export function VehiclePicker({ label = 'Vehicle', ...rest }: Shared<Vehicle>) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
-  selected: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: radius.control, paddingRight: spacing.xs },
+  selected: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.control, paddingRight: spacing.xs },
+  // Rows run to the edges of the panel instead of drawing a box inside it.
+  results: { marginHorizontal: -spacing.lg, marginBottom: -spacing.sm },
   none: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   spinner: { alignSelf: 'flex-start', padding: spacing.sm },
 });

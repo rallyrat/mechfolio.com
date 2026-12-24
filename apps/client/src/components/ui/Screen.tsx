@@ -31,7 +31,6 @@ export function Breadcrumbs({ trail: all, current }: { trail: Crumb[]; current?:
         accessibilityRole="button"
         accessibilityLabel="Back"
         onPress={() => (router.canGoBack() ? router.back() : router.replace(parent.href as Href))}
-        hitSlop={8}
         style={styles.back}
       >
         <CaretLeftIcon size={iconSize.md} color={colors.mutedText} />
@@ -48,8 +47,7 @@ export function Breadcrumbs({ trail: all, current }: { trail: Crumb[]; current?:
         <React.Fragment key={c.href}>
           <Pressable
             {...link(c.href, { mode: 'dismissTo' })}
-            hitSlop={8}
-            style={(state) => [{ opacity: (state as PressState).hovered ? 1 : 0.88 }, colorTransition]}
+            style={(state) => [styles.crumb, { opacity: (state as PressState).hovered ? 1 : 0.88 }, colorTransition]}
           >
             {(state) => (
               <Txt variant="secondary" tone={(state as PressState).hovered ? 'default' : 'muted'}>
@@ -123,7 +121,8 @@ export function Screen({ children, width = 'content', footer, notice, refreshing
   const { pageInset, isMobile } = useResponsive();
   const insets = useSafeAreaInsets();
   // The tab bar, where there is one, already clears the home indicator.
-  const bottomInset = isMobile && isTabRoute(usePathname()) ? 0 : insets.bottom;
+  const onTab = isTabRoute(usePathname());
+  const bottomInset = isMobile && onTab ? 0 : insets.bottom;
   const maxWidth = (width === 'form' ? layout.formMax : layout.contentMax) + pageInset * 2;
 
   return (
@@ -165,6 +164,7 @@ export function Screen({ children, width = 'content', footer, notice, refreshing
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
+  crumb: { paddingVertical: 12, marginVertical: -12 },
   content: { width: '100%', paddingBottom: spacing.xxxl },
   footer: { borderTopWidth: 1 },
   footerInner: {
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   },
   notice: { width: '100%', paddingTop: spacing.md },
   footerMobile: { paddingVertical: 10 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 40, marginLeft: -5 },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 44, marginLeft: -5 },
   crumbs: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 24 },
   header: { gap: spacing.sm },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg },

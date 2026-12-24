@@ -40,7 +40,7 @@ export function SegmentedControl<T extends string>({ label, showLabel, hint, opt
             onPress={() => onChange(o.value)}
             style={(state) => [
               styles.item,
-              { minHeight: controlHeight - 6 },
+              { minHeight: controlHeight - 4 },
               active
                 ? [{ backgroundColor: colors.surface, borderColor: colors.controlBorder }]
                 : (state as PressState).hovered && { backgroundColor: colors.surfaceSelected },
@@ -129,7 +129,7 @@ export function FilterTabs<T extends string>({ label, options, value, onChange }
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', padding: 3, gap: 2, borderRadius: radius.control },
+  track: { flexDirection: 'row', padding: 2, gap: 2, borderRadius: radius.control },
   item: {
     flex: 1,
     alignItems: 'center',
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
   },
   text: { textAlign: 'center' },
   tabsScroll: { flexGrow: 0, borderBottomWidth: 1 },
-  tabs: { gap: spacing.xl },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: 2 },
+  tabs: { gap: spacing.sm },
+  tab: { minWidth: 44, paddingHorizontal: spacing.sm, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: 2 },
   count: { minWidth: 20, paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.badge, alignItems: 'center' },
 });

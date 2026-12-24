@@ -4,6 +4,8 @@ import { useAuth } from '@/src/auth/AuthContext';
 import { BootScreen } from '@/src/components/brand/BootScreen';
 import { AppShell } from '@/src/components/layout/AppShell';
 
+export { CrashScreen as ErrorBoundary } from '@/src/components/CrashScreen';
+
 export default function AppLayout() {
   const { loading, isAuthenticated, user } = useAuth();
 

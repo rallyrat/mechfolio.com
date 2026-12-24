@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { Txt } from '@/src/components/ui/Txt';
 import type { PressState } from '@/src/theme/web';
@@ -9,7 +9,7 @@ import { useLinkProps } from '@/src/utils/links';
 export function TextLink({ label, href, accessibilityLabel }: { label: string; href: string; accessibilityLabel?: string }) {
   const link = useLinkProps();
   return (
-    <Pressable {...link(href)} accessibilityLabel={accessibilityLabel ?? label} hitSlop={14}>
+    <Pressable {...link(href)} accessibilityLabel={accessibilityLabel ?? label} style={styles.link}>
       {(state) => (
         <Txt
           variant="label"
@@ -22,3 +22,8 @@ export function TextLink({ label, href, accessibilityLabel }: { label: string; h
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  // 44 high to touch, without taking more room in the layout. (hitSlop does nothing on the web.)
+  link: { paddingVertical: 12, marginVertical: -12, paddingHorizontal: 6, marginHorizontal: -6 },
+});
