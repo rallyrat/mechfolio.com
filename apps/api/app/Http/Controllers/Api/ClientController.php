@@ -15,7 +15,7 @@ class ClientController extends Controller
     public function index(Request $request)
     {
         $this->authorize('viewAny', Client::class);
-        $query = Client::query()->orderBy('surname')->orderBy('first_name');
+        $query = Client::query()->orderBy('surname')->orderBy('first_name')->orderBy('id');
         if (! $request->boolean('include_archived')) {
             $query->active();
         }

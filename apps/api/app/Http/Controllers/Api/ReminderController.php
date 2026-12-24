@@ -11,7 +11,7 @@ class ReminderController extends Controller
 {
     public function index(Request $request)
     {
-        $query = ReminderDelivery::query()->with(['client', 'vehicle'])->orderByDesc('scheduled_send_on');
+        $query = ReminderDelivery::query()->with(['client', 'vehicle'])->orderByDesc('scheduled_send_on')->orderByDesc('id');
         if ($request->filled('status')) {
             $query->where('status', $request->input('status'));
         }

@@ -26,7 +26,7 @@ class WorkJobController extends Controller
     public function index(Request $request)
     {
         $this->authorize('viewAny', WorkJob::class);
-        $query = WorkJob::query()->with(['vehicle', 'client'])->orderByDesc('performed_on');
+        $query = WorkJob::query()->with(['vehicle', 'client'])->orderByDesc('performed_on')->orderByDesc('id');
         if ($request->filled('vehicle_id')) {
             $query->where('vehicle_id', $request->integer('vehicle_id'));
         }

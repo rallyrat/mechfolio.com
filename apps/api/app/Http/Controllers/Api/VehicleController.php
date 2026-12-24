@@ -26,7 +26,7 @@ class VehicleController extends Controller
     public function index(Request $request)
     {
         $this->authorize('viewAny', Vehicle::class);
-        $query = Vehicle::query()->with('client');
+        $query = Vehicle::query()->with('client')->orderBy('plate_normalized')->orderBy('id');
         if ($request->filled('client_id')) {
             $query->where('client_id', $request->integer('client_id'));
         }
