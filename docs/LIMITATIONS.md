@@ -10,7 +10,7 @@
 
 ## Current gaps
 
-- **Long lists show the first 25 entries.** Clients, vehicles, jobs and reminders are paged by the API, but the app only loads the first page. Search covers everything.
+- **Reminder tabs only count loaded entries.** The app loads 25 reminders at a time and sorts them into tabs itself, so the counts can be too low until "Show more" has loaded the rest.
 - **Photos must be JPEG, PNG or WebP, and documents PDF,** up to 15 MB. HEIC files are refused.
 - **No active checklist means no checklist check.** Jobs created without an active template can be completed straight away. The API refuses to turn off the last active template.
 - **The web app needs the same origin as the API.** In development, use `npm run web`, which includes the proxy.
