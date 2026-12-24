@@ -5,7 +5,7 @@ import { ListRow } from '@/src/components/ui/ListRow';
 import { RegPlate } from '@/src/components/ui/RegPlate';
 import { StatusBadge } from '@/src/components/ui/StatusBadge';
 import { useResponsive } from '@/src/hooks/useResponsive';
-import { clientDisplayName, dueSoon, formatDate, formatDistance, jobTypeLabel, vehicleName } from '@/src/utils/format';
+import { clientDisplayName, dueSoon, formatDate, formatDistance, isReminderOverdue, jobTypeLabel, vehicleName } from '@/src/utils/format';
 import { reminderTiming } from '@/src/utils/reminders';
 
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ') || undefined;
@@ -82,8 +82,8 @@ export function ReminderRow({ reminder: r, show }: ReminderProps) {
   const badge =
     show === 'service' ? (
       soon ? <StatusBadge kind="custom" tone={soon.tone} label={soon.label} /> : undefined
-    ) : pending ? undefined : (
-      <StatusBadge kind="reminder" status={r.status} />
+    ) : pending && !isReminderOverdue(r) ? undefined : (
+      <StatusBadge kind="reminder" reminder={r} />
     );
   return (
     <ListRow

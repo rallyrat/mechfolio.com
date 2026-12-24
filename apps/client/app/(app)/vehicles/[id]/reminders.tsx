@@ -52,7 +52,7 @@ export default function VehicleRemindersTab() {
                     key={r.id}
                     title={`Service due ${formatDate(r.due_on)}`}
                     subtitle={reminderTiming(r)}
-                    below={<StatusBadge kind="reminder" status={r.status} />}
+                    below={<StatusBadge kind="reminder" reminder={r} />}
                   />
                 ))}
               </ListGroup>

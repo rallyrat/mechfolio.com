@@ -21,7 +21,7 @@ const EMPTY: Record<ReminderBucket, { title: string; message: string }> = {
   upcoming: { title: 'No upcoming reminders', message: 'Completing a service job schedules the client’s next one.' },
   overdue: { title: 'Nothing overdue', message: 'Services that pass their date before a reminder goes out are listed here.' },
   needs_attention: { title: 'Nothing needs attention', message: 'Reminders that couldn’t be sent are listed here.' },
-  closed: { title: 'Nothing sent yet', message: 'Sent and cancelled reminders are kept here.' },
+  closed: { title: 'No past reminders', message: 'Sent and cancelled reminders are kept here.' },
 };
 
 const COLUMNS: Column<ReminderDelivery>[] = [
@@ -39,7 +39,7 @@ const COLUMNS: Column<ReminderDelivery>[] = [
   { key: 'client', title: 'Client', flex: 1, wideOnly: true, render: (r) => (r.client ? clientDisplayName(r.client) : '—') },
   { key: 'due', title: 'Service due', width: 92, render: (r) => formatDate(r.due_on) },
   { key: 'email', title: 'Email', flex: 1.4, render: reminderTiming },
-  { key: 'status', title: 'Status', width: 140, render: (r) => <StatusBadge kind="reminder" status={r.status} /> },
+  { key: 'status', title: 'Status', width: 140, render: (r) => <StatusBadge kind="reminder" reminder={r} /> },
 ];
 
 // Every upcoming reminder has the same status, so the column would only repeat the tab.
@@ -64,7 +64,7 @@ export default function RemindersIndex() {
           { value: 'upcoming', label: 'Upcoming' },
           { value: 'overdue', label: 'Overdue', count: by('overdue').length },
           { value: 'needs_attention', label: 'Needs attention', count: by('needs_attention').length },
-          { value: 'closed', label: 'Sent' },
+          { value: 'closed', label: 'History' },
         ]}
       />
       {list.items ? (
