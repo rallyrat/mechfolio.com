@@ -1,116 +1,135 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 
-import { ApiError } from '@/src/api/client';
 import { amendJob, getJob } from '@/src/api/jobs';
-import type { WorkJob } from '@/src/api/types';
 import { useAuth } from '@/src/auth/AuthContext';
-import { Button } from '@/src/components/ui/Button';
-import { ErrorState } from '@/src/components/ui/ErrorState';
-import { LoadingState } from '@/src/components/ui/LoadingState';
-import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
+import { DateField } from '@/src/components/ui/DateField';
+import { FormFooter } from '@/src/components/ui/FormFooter';
+import { Panel, Section } from '@/src/components/ui/List';
+import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
+import { ListSkeleton } from '@/src/components/ui/Skeleton';
+import { ErrorState, Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
-import { useResponsive } from '@/src/hooks/useResponsive';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { spacing } from '@/src/theme/tokens';
-import { formatDate, vehicleTitle } from '@/src/utils/format';
+import { useToast } from '@/src/components/ui/Toast';
+import { useForm, wholeNumber } from '@/src/hooks/useForm';
+import { useGoBack } from '@/src/hooks/useGoBack';
+import { useResource } from '@/src/hooks/useResource';
+import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
+import { formatDate, jobTypeLabel, vehicleTitle } from '@/src/utils/format';
+
+const EMPTY = { reason: '', performed_on: '', mileage: '', notes: '' };
 
 export default function AmendJobScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const jobId = Number(id);
-  const router = useRouter();
+  const toast = useToast();
+  const goBack = useGoBack(`/jobs/${id}`);
   const { isDeveloper } = useAuth();
-  const { colors } = useTheme();
-  const { pageInset } = useResponsive();
-  const [job, setJob] = useState<WorkJob | null>(null);
-  const [reason, setReason] = useState('');
-  const [notes, setNotes] = useState('');
-  const [mileage, setMileage] = useState('');
-  const [performedOn, setPerformedOn] = useState('');
-  const [loading, setLoading] = useState(true);
+  const { data: job, error: loadError, retry } = useResource(() => getJob(jobId), [jobId], 'This job didn’t load.');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { values, set, reset, errors, error, check, fail, dirty } = useForm(EMPTY);
+  const { dialog, release } = useUnsavedChanges(dirty);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const j = await getJob(jobId);
-      setJob(j);
-      setNotes(j.notes ?? '');
-      setMileage(j.mileage != null ? String(j.mileage) : '');
-      setPerformedOn(j.performed_on?.slice(0, 10) ?? '');
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Failed to load job');
-    } finally {
-      setLoading(false);
-    }
-  }, [jobId]);
-
+  const loaded = job?.id;
   useEffect(() => {
-    load();
-  }, [load]);
-
-  const submit = async () => {
     if (!job) return;
+    reset({
+      reason: '',
+      performed_on: job.performed_on.slice(0, 10),
+      mileage: job.mileage != null ? String(job.mileage) : '',
+      notes: job.notes ?? '',
+    });
+    // Once per job, so a refresh never wipes what is being typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
+
+  const save = async () => {
+    if (!job) return;
+    const mileage = wholeNumber(values.mileage);
+    const ok = check({
+      reason: values.reason.trim().length < 3 ? 'Say what is being corrected and why.' : undefined,
+      mileage: Number.isNaN(mileage) ? 'Use numbers only.' : undefined,
+    });
+    if (!ok) return;
     setSaving(true);
-    setError(null);
     try {
+      // Send only what changed: the server lowers the vehicle's odometer whenever a mileage is sent.
       await amendJob(job.id, {
-        reason: reason.trim(),
-        notes: notes || undefined,
-        mileage: mileage ? Number(mileage) : undefined,
-        performed_on: performedOn || undefined,
+        reason: values.reason.trim(),
+        ...(values.notes !== (job.notes ?? '') ? { notes: values.notes } : null),
+        ...(mileage !== undefined && mileage !== job.mileage ? { mileage } : null),
+        ...(values.performed_on !== job.performed_on.slice(0, 10) ? { performed_on: values.performed_on } : null),
       });
-      router.replace(`/(app)/jobs/${job.id}`);
+      toast.success('Record amended.');
+      release(goBack);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Couldn't amend — retry");
+      fail(e, 'The record wasn’t amended.');
     } finally {
       setSaving(false);
     }
   };
 
-  if (!isDeveloper) {
-    return <ErrorState message="Only developers can amend completed job records." />;
+  const trail = [
+    { label: 'Jobs', href: '/jobs' },
+    { label: job ? jobTypeLabel(job.type) : 'Job', href: `/jobs/${id}` },
+  ];
+  if (!isDeveloper || !job) {
+    return (
+      <Screen width="form">
+        <ScreenHeader title="Amend record" trail={trail} />
+        {!isDeveloper ? (
+          <ErrorState title="You can’t amend this record" message="Only a garage manager can correct completed jobs." />
+        ) : loadError ? (
+          <ErrorState message={loadError} onRetry={retry} />
+        ) : (
+          <ListSkeleton rows={4} plate={false} />
+        )}
+      </Screen>
+    );
   }
-  if (loading) return <LoadingState />;
-  if (!job) return <ErrorState message={error ?? 'Job not found'} onRetry={load} />;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: pageInset, gap: spacing.md, paddingBottom: spacing.xxxl }}
-      keyboardShouldPersistTaps="handled"
+    <Screen
+      width="form"
+      overlay={dialog}
+      notice={error ? <Notice tone="error">{error}</Notice> : undefined}
+      footer={<FormFooter label="Save amendment" onSave={save} onCancel={goBack} saving={saving} disabled={!dirty} />}
     >
       <ScreenHeader
         title="Amend record"
-        subtitle={
-          job.vehicle
-            ? `${vehicleTitle(job.vehicle)} · ${formatDate(job.performed_on)}`
-            : `Job #${job.id}`
-        }
+        subtitle={job.vehicle ? `${vehicleTitle(job.vehicle)}, ${formatDate(job.performed_on)}` : undefined}
+        trail={trail}
       />
-      <Text style={{ color: colors.mutedText }}>
-        Amendments are audited. Provide a clear reason for the correction.
-      </Text>
-      <TextField
-        label="Reason (required)"
-        value={reason}
-        onChangeText={setReason}
-        multiline
-        placeholder="Why is this record being corrected?"
-      />
-      <TextField label="Performed on (YYYY-MM-DD)" value={performedOn} onChangeText={setPerformedOn} />
-      <TextField label="Mileage" value={mileage} onChangeText={setMileage} keyboardType="number-pad" />
-      <TextField label="Notes" value={notes} onChangeText={setNotes} multiline />
-      {error ? <Text style={{ color: colors.error }}>{error}</Text> : null}
-      <Button
-        label="Save amendment"
-        onPress={submit}
-        loading={saving}
-        disabled={reason.trim().length < 3}
-      />
-      <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
-    </ScrollView>
+      <Section title="Reason">
+        <Panel>
+          <TextField
+            label="What are you correcting?"
+            required
+            value={values.reason}
+            onChangeText={set('reason')}
+            multiline
+            placeholder="Mileage was typed with an extra zero"
+            hint="Your name and this reason are kept in the audit log."
+            error={errors.reason}
+          />
+        </Panel>
+      </Section>
+      <Section title="Correct values">
+        <Panel>
+          <DateField label="Date" value={values.performed_on} onChange={set('performed_on')} error={errors.performed_on} />
+          <TextField
+            label="Mileage"
+            value={values.mileage}
+            onChangeText={set('mileage')}
+            keyboardType="number-pad"
+            inputMode="numeric"
+            suffix={job.mileage_unit ?? 'km'}
+            error={errors.mileage}
+            hint="A lower mileage also lowers the vehicle’s odometer."
+          />
+          <TextField label="Notes" value={values.notes} onChangeText={set('notes')} multiline error={errors.notes} />
+        </Panel>
+      </Section>
+    </Screen>
   );
 }

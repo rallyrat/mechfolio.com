@@ -1,4 +1,4 @@
-import type { Client, JobStatus, ReminderDelivery, ReminderDeliveryStatus, Vehicle } from '@/src/api/types';
+import type { Client, JobStatus, JobType, OdometerUnit, ReminderDelivery, ReminderDeliveryStatus, Vehicle } from '@/src/api/types';
 
 export function clientDisplayName(client: Pick<Client, 'first_name' | 'surname'>): string {
   return `${client.first_name} ${client.surname}`.trim();
@@ -6,6 +6,52 @@ export function clientDisplayName(client: Pick<Client, 'first_name' | 'surname'>
 
 export function vehicleTitle(v: Pick<Vehicle, 'plate_display' | 'make' | 'model'>): string {
   return `${v.plate_display} · ${v.make} ${v.model}`;
+}
+
+export function vehicleName(v: Pick<Vehicle, 'make' | 'model'>): string {
+  return `${v.make} ${v.model}`.trim();
+}
+
+/** Today in the device's time zone, as YYYY-MM-DD. */
+export function todayIso(): string {
+  return addDaysIso(null, 0);
+}
+
+export function addDaysIso(iso: string | null, days: number): string {
+  const d = iso ? new Date(`${iso}T12:00:00`) : new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 146 890 km. Spaces group digits without the comma/point ambiguity across Europe. */
+export function formatDistance(value: number | null | undefined, unit: OdometerUnit | null | undefined): string {
+  if (value == null) return '—';
+  return `${String(value).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}\u00a0${unit ?? 'km'}`;
+}
+
+/** The API returns decimals as "4.50". */
+export function formatQuantity(q: number | string): string {
+  const n = Number(q);
+  return Number.isFinite(n) ? String(n) : String(q);
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function jobTypeLabel(type: JobType): string {
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
+
+/** "12 days overdue", "In 9 days". Null when it is too far off to matter this month. */
+export function dueSoon(iso: string): { label: string; tone: 'error' | 'warning' } | null {
+  const day = (s: string) => new Date(`${s.slice(0, 10)}T12:00:00`).getTime();
+  const days = Math.round((day(iso) - day(todayIso())) / 86_400_000);
+  const count = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+  if (days < 0) return { label: `${count(-days)} overdue`, tone: 'error' };
+  if (days === 0) return { label: 'Due today', tone: 'warning' };
+  return days <= 30 ? { label: `In ${count(days)}`, tone: 'warning' } : null;
 }
 
 export function formatDate(iso: string | null | undefined): string {
@@ -40,9 +86,9 @@ export function reminderStatusLabel(status: ReminderDeliveryStatus): string {
     case 'needs_attention':
       return 'Needs attention';
     case 'failed':
-      return 'Overdue';
+      return 'Not sent';
     case 'claimed':
-      return 'Claimed';
+      return 'Sending';
     case 'accepted':
       return 'Sent';
     case 'cancelled':
@@ -52,15 +98,13 @@ export function reminderStatusLabel(status: ReminderDeliveryStatus): string {
   }
 }
 
-export function reminderFilterBucket(r: ReminderDelivery): 'upcoming' | 'overdue' | 'needs_attention' {
-  if (r.status === 'needs_attention') return 'needs_attention';
-  const due = new Date(`${r.due_on}T12:00:00`);
-  const today = new Date();
-  today.setHours(12, 0, 0, 0);
-  if (due < today && r.status !== 'accepted' && r.status !== 'cancelled') {
-    return 'overdue';
-  }
-  return 'upcoming';
+export type ReminderBucket = 'upcoming' | 'overdue' | 'needs_attention' | 'closed';
+
+/** Which list a reminder belongs in. Dates arrive as full ISO timestamps, so compare the day only. */
+export function reminderFilterBucket(r: ReminderDelivery): ReminderBucket {
+  if (r.status === 'needs_attention' || r.status === 'failed') return 'needs_attention';
+  if (r.status === 'accepted' || r.status === 'cancelled') return 'closed';
+  return r.due_on.slice(0, 10) < todayIso() ? 'overdue' : 'upcoming';
 }
 
 export function fieldErrors(errors?: Record<string, string[]>): Record<string, string> {

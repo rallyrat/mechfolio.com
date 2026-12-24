@@ -1,84 +1,87 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import type { JobStatus, ReminderDeliveryStatus } from '@/src/api/types';
+import type { JobStatus, NextServiceStatus, ReminderDeliveryStatus } from '@/src/api/types';
+import {
+  CheckCircleIcon,
+  CircleDashedIcon,
+  ClockIcon,
+  type Icon,
+  ProhibitIcon,
+  WarningCircleIcon,
+  WarningIcon,
+  WrenchIcon,
+} from '@/src/components/ui/icons';
+import { Txt } from '@/src/components/ui/Txt';
 import { useTheme } from '@/src/theme/ThemeProvider';
+import { radius } from '@/src/theme/tokens';
 import { jobStatusLabel, reminderStatusLabel } from '@/src/utils/format';
-import { fontFamily, radius, spacing, typography } from '@/src/theme/tokens';
+
+export type StatusTone = 'success' | 'warning' | 'error' | 'info' | 'muted';
 
 type Props =
   | { kind: 'job'; status: JobStatus }
   | { kind: 'reminder'; status: ReminderDeliveryStatus }
-  | { kind: 'custom'; label: string; tone: 'success' | 'warning' | 'error' | 'info' | 'muted' };
+  | { kind: 'service'; status: NextServiceStatus }
+  | { kind: 'custom'; label: string; tone: StatusTone; icon?: Icon };
 
+const JOB: Record<JobStatus, { tone: StatusTone; icon: Icon }> = {
+  draft: { tone: 'muted', icon: CircleDashedIcon },
+  in_progress: { tone: 'info', icon: WrenchIcon },
+  completed: { tone: 'success', icon: CheckCircleIcon },
+  cancelled: { tone: 'muted', icon: ProhibitIcon },
+};
+const REMINDER: Record<ReminderDeliveryStatus, { tone: StatusTone; icon: Icon }> = {
+  pending: { tone: 'info', icon: ClockIcon },
+  claimed: { tone: 'info', icon: ClockIcon },
+  accepted: { tone: 'success', icon: CheckCircleIcon },
+  failed: { tone: 'error', icon: WarningCircleIcon },
+  needs_attention: { tone: 'warning', icon: WarningIcon },
+  cancelled: { tone: 'muted', icon: ProhibitIcon },
+};
+const SERVICE: Record<NextServiceStatus, { tone: StatusTone; icon: Icon; label: string }> = {
+  overdue: { tone: 'error', icon: WarningCircleIcon, label: 'Service overdue' },
+  due_soon: { tone: 'warning', icon: ClockIcon, label: 'Service due soon' },
+  upcoming: { tone: 'muted', icon: ClockIcon, label: 'Service scheduled' },
+  none: { tone: 'muted', icon: ClockIcon, label: 'No service due' },
+};
+
+/** Status is always icon + words + colour, never colour alone. */
 export function StatusBadge(props: Props) {
   const { colors } = useTheme();
-
-  let label: string;
-  let tone: 'success' | 'warning' | 'error' | 'info' | 'muted';
-
-  if (props.kind === 'job') {
-    label = jobStatusLabel(props.status);
-    tone =
-      props.status === 'completed'
-        ? 'success'
-        : props.status === 'in_progress'
-          ? 'info'
-          : props.status === 'cancelled'
-            ? 'error'
-            : 'muted';
-  } else if (props.kind === 'reminder') {
-    label = reminderStatusLabel(props.status);
-    tone =
-      props.status === 'needs_attention' || props.status === 'failed'
-        ? 'warning'
-        : props.status === 'accepted'
-          ? 'success'
-          : 'info';
-  } else {
-    label = props.label;
-    tone = props.tone;
-  }
-
-  const bg =
-    tone === 'success'
-      ? colors.surfaceMuted
-      : tone === 'warning'
-        ? `${colors.warning}22`
-        : tone === 'error'
-          ? `${colors.error}22`
-          : tone === 'info'
-            ? `${colors.info}22`
-            : colors.surfaceMuted;
-
-  const fg =
-    tone === 'success'
-      ? colors.success
-      : tone === 'warning'
-        ? colors.warning
-        : tone === 'error'
-          ? colors.error
-          : tone === 'info'
-            ? colors.info
-            : colors.mutedText;
+  const spec =
+    props.kind === 'job'
+      ? { ...JOB[props.status], label: jobStatusLabel(props.status) }
+      : props.kind === 'reminder'
+        ? { ...REMINDER[props.status], label: reminderStatusLabel(props.status) }
+        : props.kind === 'service'
+          ? SERVICE[props.status]
+          : props;
+  const { tone, label, icon: IconCmp } = spec;
+  const fg = tone === 'muted' ? colors.mutedText : colors[tone];
+  const bg = tone === 'muted' ? colors.surfaceMuted : colors[`${tone}Bg`];
 
   return (
-    <View style={[styles.badge, { backgroundColor: bg, borderColor: colors.border }]}>
-      <Text style={[styles.text, { color: fg }]}>{label}</Text>
+    // The outer row lets the parent align the badge, while the badge keeps its own width.
+    <View style={styles.wrap}>
+      <View style={[styles.badge, { backgroundColor: bg }]}>
+        {IconCmp ? <IconCmp size={14} color={fg} weight="bold" /> : null}
+        <Txt variant="caption" style={{ color: fg }} numberOfLines={1}>
+          {label}
+        </Txt>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: { flexDirection: 'row' },
   badge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.full,
-    borderWidth: 1,
-  },
-  text: {
-    fontFamily: fontFamily.medium,
-    fontSize: typography.caption,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: radius.badge,
   },
 });

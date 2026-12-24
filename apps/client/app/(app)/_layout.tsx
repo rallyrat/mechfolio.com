@@ -1,13 +1,15 @@
 import { Redirect } from 'expo-router';
 
 import { useAuth } from '@/src/auth/AuthContext';
+import { BootScreen } from '@/src/components/brand/BootScreen';
 import { AppShell } from '@/src/components/layout/AppShell';
-import { LoadingState } from '@/src/components/ui/LoadingState';
+
+export { CrashScreen as ErrorBoundary } from '@/src/components/CrashScreen';
 
 export default function AppLayout() {
   const { loading, isAuthenticated, user } = useAuth();
 
-  if (loading) return <LoadingState />;
+  if (loading) return <BootScreen />;
   if (!isAuthenticated) return <Redirect href="/(auth)/login" />;
   if (user && !user.is_active) return <Redirect href="/(auth)/deactivated" />;
 

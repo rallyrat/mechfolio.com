@@ -8,9 +8,16 @@ import type {
   WorkJob,
 } from './types';
 
-export async function listJobs(params?: { vehicle_id?: number; page?: number }) {
+export async function listJobs(params?: {
+  vehicle_id?: number;
+  status?: JobStatus;
+  q?: string;
+  page?: number;
+}) {
   const search = new URLSearchParams();
   if (params?.vehicle_id) search.set('vehicle_id', String(params.vehicle_id));
+  if (params?.status) search.set('status', params.status);
+  if (params?.q) search.set('q', params.q);
   if (params?.page) search.set('page', String(params.page));
   const qs = search.toString();
   const { data } = await apiRequest<Paginated<WorkJob>>(`/work-jobs${qs ? `?${qs}` : ''}`);

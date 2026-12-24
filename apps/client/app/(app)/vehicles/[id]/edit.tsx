@@ -1,120 +1,91 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
 
 import { ApiError } from '@/src/api/client';
+import type { Vehicle } from '@/src/api/types';
 import { getVehicle, updateVehicle } from '@/src/api/vehicles';
-import { Button } from '@/src/components/ui/Button';
-import { ErrorState } from '@/src/components/ui/ErrorState';
-import { LoadingState } from '@/src/components/ui/LoadingState';
-import { SaveIndicator, type SaveState } from '@/src/components/ui/SaveIndicator';
-import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
-import { TextField } from '@/src/components/ui/TextField';
-import { useResponsive } from '@/src/hooks/useResponsive';
-import { useTheme } from '@/src/theme/ThemeProvider';
-import { spacing } from '@/src/theme/tokens';
-import { fieldErrors, vehicleTitle } from '@/src/utils/format';
+import { FormFooter } from '@/src/components/ui/FormFooter';
+import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
+import { ListSkeleton } from '@/src/components/ui/Skeleton';
+import { ErrorState, Notice } from '@/src/components/ui/States';
+import { useToast } from '@/src/components/ui/Toast';
+import { useVehicle } from '@/src/features/vehicles/VehicleContext';
+import { checkVehicle, emptyVehicle, updatePayload, vehicleAlias, VehicleFields, vehicleValues } from '@/src/features/vehicles/VehicleFields';
+import { useForm } from '@/src/hooks/useForm';
+import { useGoBack } from '@/src/hooks/useGoBack';
+import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
+import { errorMessage } from '@/src/utils/errors';
 
 export default function EditVehicleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const vehicleId = Number(id);
   const router = useRouter();
-  const { colors } = useTheme();
-  const { pageInset } = useResponsive();
-  const [version, setVersion] = useState(0);
-  const [title, setTitle] = useState('Edit vehicle');
-  const [plate, setPlate] = useState('');
-  const [make, setMake] = useState('');
-  const [model, setModel] = useState('');
-  const [bodyType, setBodyType] = useState('');
-  const [year, setYear] = useState('');
-  const [vin, setVin] = useState('');
-  const [odometer, setOdometer] = useState('');
-  const [notes, setNotes] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saveState, setSaveState] = useState<SaveState>('idle');
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const toast = useToast();
+  const goBack = useGoBack(`/vehicles/${id}`);
+  const { reload: reloadRecord } = useVehicle();
+  const [vehicle, setVehicle] = useState<Vehicle | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const form = useForm(emptyVehicle);
+  const { values, reset, check, fail, error, setError, dirty } = form;
+  const { dialog, release } = useUnsavedChanges(dirty);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const v = await getVehicle(vehicleId);
-      setTitle(vehicleTitle(v));
-      setPlate(v.plate_display);
-      setMake(v.make);
-      setModel(v.model);
-      setBodyType(v.body_type ?? '');
-      setYear(v.year ? String(v.year) : '');
-      setVin(v.vin ?? '');
-      setOdometer(String(v.odometer_value));
-      setNotes(v.notes ?? '');
-      setVersion(v.version);
+      setVehicle(v);
+      reset(vehicleValues(v));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Failed to load vehicle');
-    } finally {
-      setLoading(false);
+      setLoadError(errorMessage(e, 'This vehicle didn’t load.'));
     }
-  }, [vehicleId]);
+  }, [reset, vehicleId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   const save = async () => {
-    setSaveState('saving');
-    setFieldErr({});
-    setError(null);
+    if (!vehicle || !check(checkVehicle(values))) return;
+    setSaving(true);
     try {
-      const updated = await updateVehicle(vehicleId, {
-        plate,
-        make,
-        model,
-        body_type: bodyType || null,
-        year: year ? Number(year) : null,
-        vin: vin || null,
-        odometer_value: Number(odometer) || 0,
-        notes: notes || null,
-        version,
-      });
-      setVersion(updated.version);
-      setSaveState('saved');
-      router.replace(`/(app)/vehicles/${vehicleId}`);
+      await updateVehicle(vehicleId, { ...updatePayload(values), version: vehicle.version });
+      await reloadRecord();
+      toast.success('Vehicle updated.');
+      release(() => (router.canGoBack() ? router.back() : router.replace(`/vehicles/${vehicleId}`)));
     } catch (e) {
-      setSaveState('error');
-      if (e instanceof ApiError) {
-        setError(e.message);
-        setFieldErr(fieldErrors(e.errors));
-        if (e.isVersionConflict) load();
-      } else {
-        setError("Couldn't save — retry");
-      }
+      if (e instanceof ApiError && e.isVersionConflict) {
+        await load();
+        setError('Someone else changed this vehicle. Their version is shown now; make your changes again.');
+      } else fail(e, 'The changes weren’t saved.', vehicleAlias);
+    } finally {
+      setSaving(false);
     }
   };
 
-  if (loading) return <LoadingState />;
-  if (error && !plate) return <ErrorState message={error} onRetry={load} />;
-
+  const plate = vehicle?.plate_display ?? 'Vehicle';
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: pageInset, gap: spacing.md, paddingBottom: spacing.xxxl }}
-      keyboardShouldPersistTaps="handled"
+    <Screen
+      width="form"
+      overlay={dialog}
+      notice={error ? <Notice tone="error">{error}</Notice> : undefined}
+      footer={vehicle ? <FormFooter label="Save changes" onSave={save} onCancel={goBack} saving={saving} disabled={!dirty} /> : undefined}
     >
-      <ScreenHeader title="Edit vehicle" subtitle={title} />
-      <TextField label="Plate" value={plate} onChangeText={setPlate} autoCapitalize="characters" error={fieldErr.plate} />
-      <TextField label="Make" value={make} onChangeText={setMake} error={fieldErr.make} />
-      <TextField label="Model" value={model} onChangeText={setModel} error={fieldErr.model} />
-      <TextField label="Body type" value={bodyType} onChangeText={setBodyType} />
-      <TextField label="Year" value={year} onChangeText={setYear} keyboardType="number-pad" />
-      <TextField label="VIN" value={vin} onChangeText={setVin} autoCapitalize="characters" error={fieldErr.vin} />
-      <TextField label="Odometer (km)" value={odometer} onChangeText={setOdometer} keyboardType="number-pad" />
-      <TextField label="Notes" value={notes} onChangeText={setNotes} multiline />
-      <SaveIndicator state={saveState} />
-      {error ? <Text style={{ color: colors.error }}>{error}</Text> : null}
-      <Button label="Save changes" onPress={save} loading={saveState === 'saving'} />
-      <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
-    </ScrollView>
+      <ScreenHeader
+        title={`Edit ${plate}`}
+        crumb="Edit"
+        trail={[
+          { label: 'Vehicles', href: '/vehicles' },
+          { label: plate, href: `/vehicles/${id}` },
+        ]}
+      />
+      {vehicle ? (
+        <VehicleFields form={form} unit={vehicle.odometer_unit} />
+      ) : loadError ? (
+        <ErrorState message={loadError} onRetry={load} />
+      ) : (
+        <ListSkeleton rows={6} plate={false} />
+      )}
+    </Screen>
   );
 }

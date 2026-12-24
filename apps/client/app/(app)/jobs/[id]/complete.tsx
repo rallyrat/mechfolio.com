@@ -1,177 +1,199 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import { ApiError } from '@/src/api/client';
 import { completeJob, getJob } from '@/src/api/jobs';
-import type { WorkJob } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
-import { ErrorState } from '@/src/components/ui/ErrorState';
-import { LoadingState } from '@/src/components/ui/LoadingState';
-import { ScreenHeader } from '@/src/components/ui/ScreenHeader';
-import { StatusBadge } from '@/src/components/ui/StatusBadge';
+import { FormFooter } from '@/src/components/ui/FormFooter';
+import { CircleDashedIcon } from '@/src/components/ui/icons';
+import { DetailList, ListGroup, Panel, Section } from '@/src/components/ui/List';
+import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
+import { ListSkeleton } from '@/src/components/ui/Skeleton';
+import { ErrorState, Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
-import { useResponsive } from '@/src/hooks/useResponsive';
+import { useToast } from '@/src/components/ui/Toast';
+import { ToggleRow } from '@/src/components/ui/ToggleRow';
+import { Txt } from '@/src/components/ui/Txt';
+import { countTasks } from '@/src/features/jobs/Checklist';
+import { VehicleRow } from '@/src/features/records/rows';
+import { useGoBack } from '@/src/hooks/useGoBack';
+import { useResource } from '@/src/hooks/useResource';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { fontFamily, spacing, typography } from '@/src/theme/tokens';
-import { formatDate, vehicleTitle } from '@/src/utils/format';
+import { spacing } from '@/src/theme/tokens';
+import { errorMessage } from '@/src/utils/errors';
+import { formatDate, formatDistance, formatQuantity, jobTypeLabel } from '@/src/utils/format';
+
+const MIN_REASON = 3;
 
 export default function CompleteJobScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const jobId = Number(id);
   const router = useRouter();
+  const toast = useToast();
   const { colors } = useTheme();
-  const { pageInset } = useResponsive();
-  const [job, setJob] = useState<WorkJob | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const goBack = useGoBack(`/jobs/${id}`);
+  const { data: job, error: loadError, retry } = useResource(() => getJob(jobId), [jobId], 'This job didn’t load.');
+  const [reason, setReason] = useState('');
+  const [mileageReason, setMileageReason] = useState('');
+  const [resets, setResets] = useState(true);
+  const [asked, setAsked] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [acknowledgeReason, setAcknowledgeReason] = useState('');
-  const [resetsSchedule, setResetsSchedule] = useState(true);
 
   useEffect(() => {
-    getJob(jobId)
-      .then((j) => {
-        setJob(j);
-        setResetsSchedule(j.resets_service_schedule ?? j.type === 'service');
-      })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Failed to load'))
-      .finally(() => setLoading(false));
-  }, [jobId]);
+    if (job) setResets(job.resets_service_schedule ?? job.type === 'service');
+  }, [job]);
 
-  const pending = useMemo(
-    () => (job?.checklist_items ?? []).filter((i) => i.status === 'pending'),
-    [job],
-  );
-  const completed = useMemo(
-    () => (job?.checklist_items ?? []).filter((i) => i.status === 'completed'),
-    [job],
-  );
-  const notApplicable = useMemo(
-    () => (job?.checklist_items ?? []).filter((i) => i.status === 'not_applicable'),
-    [job],
-  );
+  const trail = [
+    { label: 'Jobs', href: '/jobs' },
+    { label: job ? jobTypeLabel(job.type) : 'Job', href: `/jobs/${id}` },
+  ];
+  if (!job) {
+    return (
+      <Screen width="form">
+        <ScreenHeader title="Review and complete" trail={trail} />
+        {loadError ? <ErrorState message={loadError} onRetry={retry} /> : <ListSkeleton rows={5} plate={false} />}
+      </Screen>
+    );
+  }
+
+  const items = job.checklist_items ?? [];
+  const pending = items.filter((i) => i.status === 'pending');
+  const counts = countTasks(items);
+  const odometer = job.vehicle?.odometer_value ?? 0;
+  const lowMileage = job.mileage != null && job.mileage < odometer;
+  const reasonError = pending.length && reason.trim().length < MIN_REASON ? 'Say why these tasks were left.' : undefined;
+
+  if (job.status === 'completed' || job.status === 'cancelled') {
+    return (
+      <Screen width="form">
+        <ScreenHeader title="This job is closed" trail={trail} />
+        <Button label="Back to the job" onPress={goBack} style={styles.start} />
+      </Screen>
+    );
+  }
 
   const submit = async () => {
-    if (!job) return;
-    setSubmitting(true);
+    setAsked(true);
+    if (reasonError) {
+      setError(reasonError);
+      return;
+    }
+    setSaving(true);
     setError(null);
     try {
-      const completedJob = await completeJob(jobId, {
+      const done = await completeJob(jobId, {
         acknowledge_unresolved: pending.length > 0,
-        acknowledge_reason: pending.length > 0 ? acknowledgeReason : undefined,
-        resets_service_schedule: resetsSchedule,
+        acknowledge_reason: pending.length ? reason.trim() : undefined,
+        resets_service_schedule: resets,
+        mileage_correction_reason: mileageReason.trim() || undefined,
       });
-      const nextDue = completedJob.vehicle?.service_schedule?.next_due_on;
-      router.replace({
-        pathname: '/(app)/search',
-        params: {
-          completedJobId: String(completedJob.id),
-          vehicleId: String(completedJob.vehicle_id),
-          nextDue: nextDue ?? '',
-        },
-      });
+      const next = done.type === 'service' && resets ? done.vehicle?.service_schedule?.next_due_on : null;
+      toast.success(next ? `Job completed. Next service ${formatDate(next)}.` : 'Job completed.');
+      router.dismissTo(`/jobs/${jobId}`);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not complete job');
+      setError(errorMessage(e, 'The job wasn’t completed.'));
     } finally {
-      setSubmitting(false);
+      setSaving(false);
     }
   };
 
-  if (loading) return <LoadingState />;
-  if (!job) return <ErrorState message={error ?? 'Job not found'} />;
-
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ padding: pageInset, gap: spacing.md, paddingBottom: spacing.xxxl }}
-      keyboardShouldPersistTaps="handled"
+    <Screen
+      width="form"
+      notice={error ? <Notice tone="error">{error}</Notice> : undefined}
+      footer={<FormFooter label="Complete job" onSave={submit} onCancel={goBack} saving={saving} />}
     >
-      <ScreenHeader
-        title="Review & complete"
-        subtitle="Confirm checklist, notes, and service schedule before closing."
-        trailing={<StatusBadge kind="job" status={job.status} />}
-      />
-      <Text style={{ color: colors.text, fontFamily: fontFamily.semibold, fontSize: typography.subheading }}>
-        {job.vehicle ? vehicleTitle(job.vehicle) : `Job #${job.id}`}
-      </Text>
-      <Text style={{ color: colors.mutedText }}>
-        {job.type} · {formatDate(job.performed_on)}
-        {job.mileage != null ? ` · ${job.mileage} ${job.mileage_unit ?? 'km'}` : ''}
-      </Text>
+      <ScreenHeader title="Review and complete" subtitle="Once completed, the job can’t be edited." trail={trail} />
 
-      <Text style={{ color: colors.text, fontFamily: fontFamily.semibold }}>
-        Checklist summary
-      </Text>
-      <Text style={{ color: colors.mutedText }}>
-        Completed: {completed.length} · N/A: {notApplicable.length} · Pending: {pending.length}
-      </Text>
-      {pending.length > 0 ? (
-        <View style={{ gap: spacing.sm }}>
-          <Text style={{ color: colors.warning }}>
-            Pending items must be resolved or acknowledged with a reason.
-          </Text>
-          {pending.map((item) => (
-            <Text key={item.id} style={{ color: colors.text }}>
-              • {item.label}
-            </Text>
-          ))}
-          <TextField
-            label="Acknowledgement reason"
-            value={acknowledgeReason}
-            onChangeText={setAcknowledgeReason}
-            multiline
-            placeholder="Why are these items left unresolved?"
-          />
-        </View>
+      {job.vehicle ? (
+        <ListGroup>
+          <VehicleRow vehicle={{ ...job.vehicle, client: job.client }} />
+        </ListGroup>
       ) : null}
 
-      {(job.parts ?? []).length > 0 ? (
-        <View style={{ gap: spacing.xs }}>
-          <Text style={{ color: colors.text, fontFamily: fontFamily.semibold }}>Parts</Text>
-          {job.parts?.map((p) => (
-            <Text key={p.id} style={{ color: colors.mutedText }}>
-              {p.description} × {p.quantity}
-            </Text>
-          ))}
-        </View>
+      {pending.length ? (
+        <Section title={pending.length === 1 ? '1 task isn’t done' : `${pending.length} tasks aren’t done`}>
+          <Panel>
+            <View style={styles.tasks}>
+              {pending.map((i) => (
+                <View key={i.id} style={styles.task}>
+                  <CircleDashedIcon size={18} color={colors.warning} style={styles.taskIcon} />
+                  <Txt style={styles.fill}>{i.label}</Txt>
+                </View>
+              ))}
+            </View>
+            <TextField
+              label="Why were they left?"
+              required
+              value={reason}
+              onChangeText={(t) => {
+                setReason(t);
+                setError(null);
+              }}
+              multiline
+              placeholder="Client will come back for the brake fluid"
+              error={asked ? reasonError : undefined}
+              hint="Saved with the job. Or go back and finish them."
+            />
+          </Panel>
+        </Section>
       ) : null}
 
-      {job.notes ? (
-        <View style={{ gap: spacing.xs }}>
-          <Text style={{ color: colors.text, fontFamily: fontFamily.semibold }}>Notes</Text>
-          <Text style={{ color: colors.mutedText }}>{job.notes}</Text>
-        </View>
+      {lowMileage ? (
+        <Section title="Check the mileage">
+          <Panel>
+            <Notice tone="warning" title={`${formatDistance(job.mileage, job.mileage_unit)} is lower than the last reading`}>
+              {`The vehicle’s odometer was ${formatDistance(odometer, job.vehicle?.odometer_unit)}.`}
+            </Notice>
+            <TextField
+              label="Reason for the lower reading"
+              value={mileageReason}
+              onChangeText={setMileageReason}
+              placeholder="Last reading was typed wrong"
+              hint="Not needed when this job is older than the last completed one."
+            />
+          </Panel>
+        </Section>
       ) : null}
+
+      <Section title="Summary">
+        <DetailList
+          items={[
+            { label: 'Job', value: `${jobTypeLabel(job.type)}, ${formatDate(job.performed_on)}` },
+            { label: 'Mileage', value: job.mileage != null ? formatDistance(job.mileage, job.mileage_unit) : 'Not recorded' },
+            {
+              label: 'Checklist',
+              value: counts.total
+                ? [`${counts.done} done`, counts.skipped && `${counts.skipped} N/A`, counts.pending && `${counts.pending} not done`].filter(Boolean).join(', ')
+                : 'No tasks',
+            },
+            { label: 'Parts', value: job.parts?.length ? job.parts.map((p) => `${formatQuantity(p.quantity)} × ${p.description}`).join('\n') : 'None' },
+            { label: 'Notes', value: job.notes || 'None' },
+          ]}
+        />
+      </Section>
 
       {job.type === 'service' ? (
-        <View style={{ gap: spacing.sm }}>
-          <Text style={{ color: colors.text, fontFamily: fontFamily.semibold }}>
-            Does this work reset the service schedule?
-          </Text>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button
-              label="Yes, reset"
-              variant={resetsSchedule ? 'primary' : 'secondary'}
-              onPress={() => setResetsSchedule(true)}
+        <Section title="Next service">
+          <Panel>
+            <ToggleRow
+              label="Schedule the next service"
+              hint="Counts from this job’s date and sets the client’s reminder. Turn off for partial work."
+              value={resets}
+              onChange={setResets}
             />
-            <Button
-              label="No"
-              variant={!resetsSchedule ? 'primary' : 'secondary'}
-              onPress={() => setResetsSchedule(false)}
-            />
-          </View>
-        </View>
+          </Panel>
+        </Section>
       ) : null}
-
-      {error ? <Text style={{ color: colors.error }}>{error}</Text> : null}
-      <Button
-        label="Confirm completion"
-        onPress={submit}
-        loading={submitting}
-        disabled={pending.length > 0 && acknowledgeReason.trim().length < 3}
-      />
-      <Button label="Back to job" variant="ghost" onPress={() => router.back()} />
-    </ScrollView>
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  start: { alignSelf: 'flex-start' },
+  tasks: { gap: spacing.sm },
+  task: { flexDirection: 'row', gap: 10 },
+  taskIcon: { marginTop: 3 },
+  fill: { flex: 1 },
+});

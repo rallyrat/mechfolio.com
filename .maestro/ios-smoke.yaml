@@ -36,27 +36,27 @@ name: Mechfolio iOS smoke
     commands:
       - tapOn: "Not Now"
 - extendedWaitUntil:
-    visible: "Find a vehicle or client to start work."
+    visible: "Workshop"
     timeout: 45000
-- assertVisible: "Search"
-- takeScreenshot: search-home
-- tapOn: "Jobs, tab, 2 of 6"
+- assertVisible: "Open jobs"
+- takeScreenshot: home
+- tapOn: "Jobs, tab, 2 of 4"
 - extendedWaitUntil:
-    visible: "Active and recent workshop jobs."
+    visible: "New job"
     timeout: 20000
 - takeScreenshot: jobs
-- tapOn: "Reminders, tab, 3 of 6"
+- tapOn: "Reminders, tab, 3 of 4"
 - extendedWaitUntil:
-    visible: "Service emails scheduled for clients."
+    visible: "Emails that tell clients their service is due."
     timeout: 20000
 - takeScreenshot: reminders
-- tapOn: "More, tab, 4 of 6"
+- tapOn: "More, tab, 4 of 4"
 - extendedWaitUntil:
     visible: "Sign out"
     timeout: 20000
 - assertVisible: "Account"
 - takeScreenshot: more
-- tapOn: "Search, tab, 1 of 6"
+- tapOn: "Home, tab, 1 of 4"
 - extendedWaitUntil:
     visible: "Add client"
     timeout: 20000
@@ -65,11 +65,11 @@ name: Mechfolio iOS smoke
     visible: "Save client"
     timeout: 20000
 - tapOn:
-    text: "First name"
+    text: "First name.*"
     index: 1
 - inputText: "Sim"
 - tapOn:
-    text: "Surname"
+    text: "Surname.*"
     index: 1
 - inputText: "Tester"
 - scrollUntilVisible:
@@ -92,7 +92,7 @@ name: Mechfolio iOS smoke
     visible: "Sim Tester"
     timeout: 25000
 - takeScreenshot: client-created
-- tapOn: "Search, tab, 1 of 6"
+- tapOn: "Home, tab, 1 of 4"
 - extendedWaitUntil:
     visible: "Add vehicle"
     timeout: 20000

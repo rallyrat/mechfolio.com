@@ -11,7 +11,7 @@ type Props = {
 const SITE_NAME = 'Mechfolio';
 const DEFAULT_DESCRIPTION =
   'Garage workshop workspace for staff — find vehicles, run jobs, and manage service reminders.';
-const DEFAULT_ORIGIN = 'https://mechfolio.app';
+const DEFAULT_ORIGIN = 'https://mechfolio.com';
 
 /**
  * Document head for web. Staff app defaults to noindex; public auth screens may opt in.
@@ -35,7 +35,6 @@ export function SeoHead({
       <meta name="googlebot" content={robots} />
       <meta name="application-name" content={SITE_NAME} />
       <meta name="apple-mobile-web-app-title" content={SITE_NAME} />
-      <meta name="theme-color" content="#166534" />
       <meta name="color-scheme" content="light dark" />
       <link rel="canonical" href={url} />
       <meta property="og:type" content="website" />
@@ -44,7 +43,7 @@ export function SeoHead({
       <meta property="og:description" content={description} />
       <meta property="og:url" content={url} />
       <meta property="og:image" content={`${origin}/og-image.png`} />
-      <meta name="twitter:card" content="summary" />
+      <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={fullTitle} />
       <meta name="twitter:description" content={description} />
       <meta name="twitter:image" content={`${origin}/og-image.png`} />
