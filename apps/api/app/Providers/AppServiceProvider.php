@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -18,6 +20,13 @@ class AppServiceProvider extends ServiceProvider
     {
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(120)->by($request->user()?->id ?: $request->ip());
+        });
+
+        // The reset form lives in the web app, so there is no password.reset route to link to.
+        ResetPassword::createUrlUsing(function (User $user, string $token) {
+            $base = rtrim((string) config('app.frontend_url', config('app.url')), '/');
+
+            return $base.'/reset-password?'.http_build_query(['token' => $token, 'email' => $user->email]);
         });
     }
 }
