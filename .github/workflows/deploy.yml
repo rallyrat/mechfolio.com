@@ -1,16 +1,20 @@
-name: Deploy staging
+name: Test and deploy
 
-# Push to dev -> tests -> https://staging.mechfolio.com
+# Push to dev  -> tests -> https://staging.mechfolio.com
+# Push to main -> tests -> https://mechfolio.com
+# Pull requests into main only run the tests
 on:
   push:
-    branches: [dev]
+    branches: [dev, main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
-# A newer push replaces the run for an older one
+# A newer push replaces the run for an older one on the same branch
 concurrency:
-  group: staging
+  group: ${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -63,27 +67,32 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx tsc --noEmit
 
-  # The server deploys by itself: every minute it looks for a new dev commit whose two jobs above passed.
+  # The server deploys by itself: every minute it looks for a new commit on dev and main whose two jobs above
+  # passed, so keep their names in step with /usr/local/bin/mechfolio-autodeploy on the server.
   # It accepts no SSH from outside its own network, so this job only waits for the result and reports it.
   deploy:
-    name: Deploy to staging
+    name: Deploy
+    if: github.event_name == 'push'
     needs: [api-tests, client-check]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment:
-      name: staging
-      url: https://staging.mechfolio.com
+      name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      url: ${{ github.ref_name == 'main' && 'https://mechfolio.com' || 'https://staging.mechfolio.com' }}
     steps:
       - name: Wait for the server to deploy this commit
+        env:
+          SITE: ${{ github.ref_name == 'main' && 'https://mechfolio.com' || 'https://staging.mechfolio.com' }}
         run: |
           last=
-          for i in $(seq 1 150); do
-            now=$(curl -fsS --max-time 10 https://staging.mechfolio.com/deploy-status.txt 2>/dev/null || true)
+          for i in $(seq 1 240); do
+            now=$(curl -fsS --max-time 10 "$SITE/deploy-status.txt" 2>/dev/null || true)
             [ "$now" = "$last" ] || { echo "$(date -u +%T) ${now:-no answer}"; last=$now; }
             case "$now" in
               "deployed $GITHUB_SHA") exit 0 ;;
+              "blocked $GITHUB_SHA") echo "::error::This commit changes the database, so $SITE was left as it is. On the server, as deploy, run: mechfolio-deploy --migrate"; exit 1 ;;
               "failed $GITHUB_SHA") echo "::error::The deploy failed. Full log on the server in /var/log/mechfolio-deploy. To retry, use Re-run all jobs."; exit 1 ;;
             esac
             sleep 10
           done
-          echo "::error::The server did not deploy this commit within 25 minutes"; exit 1
+          echo "::error::The server did not deploy this commit within 40 minutes"; exit 1
