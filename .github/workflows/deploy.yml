@@ -27,12 +27,12 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: jaiden
+          POSTGRES_USER: mechfolio
           POSTGRES_DB: mechfolio_test
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ['5433:5432']
         options: >-
-          --health-cmd "pg_isready -U jaiden -d mechfolio_test"
+          --health-cmd "pg_isready -U mechfolio -d mechfolio_test"
           --health-interval 3s --health-timeout 3s --health-retries 20
     defaults:
       run:

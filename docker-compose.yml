@@ -1,12 +1,12 @@
-# Optional local dependencies. Native Postgres on the host often uses port 5433
-# (5432 may already be in use). Map host 5433 -> container 5432 when needed.
+# Local development only: PostgreSQL without a password, and Mailpit to catch email.
+# Port 5433 matches apps/api/.env.example and leaves 5432 free for a PostgreSQL of your own.
 services:
   postgres:
     image: postgres:17-alpine
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5433:5432"
     environment:
-      POSTGRES_USER: jaiden
+      POSTGRES_USER: mechfolio
       POSTGRES_DB: mechfolio
       POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
@@ -15,8 +15,8 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
 volumes:
   mechfolio_pg_data:
