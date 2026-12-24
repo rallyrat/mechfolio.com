@@ -1,0 +1,86 @@
+name: Deploy staging
+
+# Push to dev -> tests -> https://staging.mechfolio.com
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  api-tests:
+    name: API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Name, user and port match apps/api/phpunit.xml
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: jaiden
+          POSTGRES_DB: mechfolio_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U jaiden -d mechfolio_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring, intl, bcmath, zip, gd
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
+  client-check:
+    name: Client type check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+
+  deploy:
+    name: Deploy to staging
+    needs: [api-tests, client-check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: staging
+      url: https://staging.mechfolio.com
+    # One deploy at a time; a newer push replaces one that is still waiting
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    steps:
+      # The key can only start a staging deploy: the server ignores any other command
+      - name: Deploy
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          HOST_KEY: staging.mechfolio.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP4fOV44HTQmKd9Lz5l6P3ahcutnlQUqUHFL/1CFB755
+        run: |
+          if [ -z "$SSH_KEY" ]; then echo "::error::Secret STAGING_SSH_KEY is not set in the staging environment"; exit 1; fi
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$HOST_KEY" > "$RUNNER_TEMP/known_hosts"
+          ssh -n -i "$RUNNER_TEMP/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ServerAliveInterval=15 deploy@staging.mechfolio.com "deploy $GITHUB_SHA"
