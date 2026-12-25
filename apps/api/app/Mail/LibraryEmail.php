@@ -3,8 +3,9 @@
 namespace App\Mail;
 
 /**
- * Emails that are designed and ready, but that nothing in the app sends yet. Each has a view in
- * mail/library, named after its value. Sample values for all of them are in EmailSamples.
+ * Emails to staff and customers of Mechfolio that need only a view and some values. Each has a view in
+ * mail/library, named after its value. StaffEmails sends some; EmailSamples has sample values for all,
+ * and says which are not sent by anything yet.
  */
 enum LibraryEmail: string
 {

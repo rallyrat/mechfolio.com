@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\InvitationMail;
 use App\Models\Invitation;
 use App\Services\InvitationService;
+use App\Services\StaffEmails;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -13,7 +14,7 @@ use Throwable;
 
 class InvitationController extends Controller
 {
-    public function __construct(private readonly InvitationService $invitations) {}
+    public function __construct(private readonly InvitationService $invitations, private readonly StaffEmails $emails) {}
 
     public function index(Request $request)
     {
@@ -55,6 +56,8 @@ class InvitationController extends Controller
         } catch (\InvalidArgumentException $e) {
             return ApiResponse::error($e->getMessage(), status: 422);
         }
+
+        $this->emails->welcome($user);
 
         return ApiResponse::success([
             'user' => [

@@ -179,7 +179,7 @@ Views are in `apps/api/resources/views/mail`, the parts they are built from in `
 - **Colours** are in `App\Mail\Theme`: light inline, because many mail apps ignore stylesheets, and dark in a style block.
 - **One file per email.** The plain-text version is made from the same view, so the two can't differ.
 - **Pictures** are in `apps/client/public/email/v1`, drawn from `assets/brand/email`. Put a changed picture in a new folder: emails already sent keep using the old one.
-- `mail/library` holds emails that are designed but not sent by anything yet. `LibraryEmail` lists them. Marketing ones can't be made without an unsubscribe link.
+- `mail/library` holds the emails listed in `LibraryEmail`. `StaffEmails` sends six of them: welcome, password changed, name changed, account off, account on, and reminders not sent. The rest wait for a feature, as `EmailSamples` says. Marketing ones can't be made without an unsubscribe link.
 
 ## Accessibility
 

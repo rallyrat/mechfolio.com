@@ -33,7 +33,10 @@ final class ReminderDispatchService
     /** Not sent and not closed: these can still change. */
     private const OPEN = [Status::Pending, Status::Claimed, Status::Failed, Status::NeedsAttention];
 
-    public function __construct(private readonly ServiceScheduleService $scheduleService) {}
+    public function __construct(
+        private readonly ServiceScheduleService $scheduleService,
+        private readonly StaffEmails $staffEmails,
+    ) {}
 
     public static function sendingEnabled(): bool
     {
@@ -59,9 +62,15 @@ final class ReminderDispatchService
 
         // Includes rows left behind by a run that was cut off.
         $sent = 0;
+        $givenUp = collect();
         foreach (ReminderDelivery::query()->where('status', Status::Claimed)->orderBy('id')->pluck('id') as $id) {
-            $sent += $this->process($id)?->status === Status::Accepted ? 1 : 0;
+            $delivery = $this->process($id);
+            $sent += $delivery?->status === Status::Accepted ? 1 : 0;
+            if ($delivery?->status === Status::Failed && $delivery->next_attempt_at === null) {
+                $givenUp->push($delivery);
+            }
         }
+        $this->staffEmails->remindersNotSent($givenUp);
 
         return $sent;
     }

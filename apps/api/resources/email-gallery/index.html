@@ -104,7 +104,7 @@ $('pick').innerHTML = `<option value="all">All emails</option>` + groups.map(g =
 
 const wall = () => {
   const box = document.createElement('div');
-  box.innerHTML = `<div class="info" style="max-width:1240px"><p class="subject"><b>${emails.length} emails, one design</b></p><p>Names, prices and dates are samples. <b class="live">In use</b> is sent by the app today. <b class="ready">Ready to connect</b> fits the app as it is. <b class="feature">Needs a feature first</b> waits for something Mechfolio doesn’t have yet.</p></div><div class="wall"></div>`;
+  box.innerHTML = `<div class="info" style="max-width:1240px"><p class="subject"><b>${emails.length} emails, one design</b></p><p>Names, prices and dates are samples. <b class="live">In use</b> is connected in the app. <b class="feature">Needs a feature first</b> waits for something Mechfolio doesn’t have yet.</p></div><div class="wall"></div>`;
   const grid = box.lastChild;
   for (const e of emails) {
     const b = document.createElement('button');

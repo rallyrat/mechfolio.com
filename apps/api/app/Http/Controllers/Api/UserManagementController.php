@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\InvitationService;
+use App\Services\StaffEmails;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 
 class UserManagementController extends Controller
 {
-    public function __construct(private readonly InvitationService $invitations) {}
+    public function __construct(private readonly InvitationService $invitations, private readonly StaffEmails $emails) {}
 
     public function index()
     {
@@ -26,7 +27,11 @@ class UserManagementController extends Controller
             return ApiResponse::error('Cannot deactivate the last active developer.', status: 422);
         }
 
+        $wasActive = $user->is_active;
         $this->invitations->deactivate($user);
+        if ($wasActive) {
+            $this->emails->switchedOff($user);
+        }
 
         return ApiResponse::success(['deactivated' => true]);
     }
@@ -34,7 +39,11 @@ class UserManagementController extends Controller
     public function reactivate(User $user)
     {
         $this->authorize('manage', User::class);
+        $wasActive = $user->is_active;
         $this->invitations->reactivate($user);
+        if (! $wasActive) {
+            $this->emails->switchedOn($user);
+        }
 
         return ApiResponse::success([
             'user' => $user->fresh()->only(['id', 'name', 'email', 'role', 'is_active', 'created_at']),

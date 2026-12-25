@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
+use App\Services\StaffEmails;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -68,7 +69,7 @@ class AuthController extends Controller
         return ApiResponse::success(['message' => 'If that email exists, a reset link has been sent.']);
     }
 
-    public function resetPassword(Request $request)
+    public function resetPassword(Request $request, StaffEmails $emails)
     {
         $request->validate([
             'token' => ['required', 'string'],
@@ -81,9 +82,10 @@ class AuthController extends Controller
                 ...$request->only('password', 'password_confirmation', 'token'),
                 'email' => User::normalizeEmail($request->string('email')),
             ],
-            function ($user, $password) {
+            function ($user, $password) use ($emails) {
                 $user->forceFill(['password' => $password])->save();
                 $user->tokens()->delete();
+                $emails->passwordChanged($user);
             }
         );
 

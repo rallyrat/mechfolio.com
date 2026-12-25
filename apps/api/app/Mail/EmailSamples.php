@@ -14,7 +14,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 
 /**
  * Every email with made-up values, for the preview gallery and the tests. Nothing is saved or sent.
- * Status: "live" is sent today, "ready" only has to be connected, "feature" needs something the app doesn't have.
+ * Status: "live" is sent by the app, "ready" only has to be connected, "feature" needs something the app doesn't have.
  */
 final class EmailSamples
 {
@@ -47,7 +47,7 @@ final class EmailSamples
                 'note' => 'A manager invites someone. This takes the place of a sign-up email.',
                 'mail' => new InvitationMail($invitation, $token, "{$site}/accept-invitation?token={$token}", $garage),
             ],
-            $library('Getting started', 'Welcome', 'ready', 'After someone accepts their invitation and chooses a password.', LibraryEmail::Welcome, ['appUrl' => $site]),
+            $library('Getting started', 'Welcome', 'live', 'After someone accepts their invitation and chooses a password.', LibraryEmail::Welcome, ['appUrl' => $site]),
             $library('Getting started', 'Email verification', 'feature', 'Needs a way for people to change their email address. An invitation proves the first one already.', LibraryEmail::VerifyEmail, ['minutes' => 60, 'verifyUrl' => "{$site}/verify-email?token={$token}"]),
 
             [
@@ -56,12 +56,12 @@ final class EmailSamples
                 'mail' => (new ResetPassword($token))->toMail($account),
             ],
             $library('Signing in', 'One-time code', 'feature', 'Needs sign-in with a second step.', LibraryEmail::LoginCode, ['code' => '482916', 'minutes' => 10]),
-            $library('Signing in', 'Password changed', 'ready', 'After a reset, or a change on the account page.', LibraryEmail::PasswordChanged, ['changedAt' => '25/12/2026 at 14:32', 'resetUrl' => "{$site}/forgot-password"]),
+            $library('Signing in', 'Password changed', 'live', 'After a reset, or a change on the account page.', LibraryEmail::PasswordChanged, ['changedAt' => '25/12/2026 at 14:32', 'resetUrl' => "{$site}/forgot-password"]),
             $library('Signing in', 'New sign-in', 'feature', 'Needs the app to remember which devices each person has used.', LibraryEmail::NewSignIn, ['device' => 'Chrome on Windows', 'signedInAt' => '25/12/2026 at 14:32', 'ipAddress' => '203.0.113.24', 'resetUrl' => "{$site}/forgot-password"]),
 
-            $library('Account', 'Details changed', 'ready', 'Someone’s name is changed on their account page.', LibraryEmail::AccountUpdated, ['changedAt' => '25/12/2026 at 14:32', 'accountUrl' => "{$site}/account", 'changes' => [['label' => 'Name', 'value' => 'Martina Vella', 'was' => 'Martina Zahra']]]),
-            $library('Account', 'Switched off', 'ready', 'A manager deactivates someone in Team.', LibraryEmail::AccountOff),
-            $library('Account', 'Switched on again', 'ready', 'A manager reactivates someone in Team.', LibraryEmail::AccountOn, ['appUrl' => $site]),
+            $library('Account', 'Details changed', 'live', 'Someone’s name is changed on their account page.', LibraryEmail::AccountUpdated, ['changedAt' => '25/12/2026 at 14:32', 'accountUrl' => "{$site}/more/account", 'changes' => [['label' => 'Name', 'value' => 'Martina Vella', 'was' => 'Martina Zahra']]]),
+            $library('Account', 'Switched off', 'live', 'A manager deactivates someone in Team.', LibraryEmail::AccountOff),
+            $library('Account', 'Switched on again', 'live', 'A manager reactivates someone in Team.', LibraryEmail::AccountOn, ['appUrl' => $site]),
 
             [
                 'id' => 'service-reminder', 'group' => 'Service reminders', 'name' => 'Service due', 'status' => 'live',
@@ -78,7 +78,7 @@ final class EmailSamples
                 'note' => 'To the garage, if “Send a copy” is on in Garage settings. It has no link to stop reminders.',
                 'mail' => new ServiceReminderMail(self::reminder(24), $garage, isCopy: true),
             ],
-            $library('Service reminders', 'Reminders not sent', 'ready', 'To managers, after the last automatic attempt has failed.', LibraryEmail::RemindersNotSent, ['name' => 'Joseph Borg', 'remindersUrl' => "{$site}/reminders", 'reminders' => [
+            $library('Service reminders', 'Reminders not sent', 'live', 'To managers, after the last automatic attempt has failed. Waits for reminder emails to be switched on.', LibraryEmail::RemindersNotSent, ['name' => 'Joseph Borg', 'remindersUrl' => "{$site}/reminders", 'reminders' => [
                 ['label' => 'KBD 417, Toyota Yaris', 'value' => '+356 7900 0117', 'href' => 'tel:+35679000117'],
                 ['label' => 'LMR 082, Ford Transit', 'value' => '+356 7900 0182', 'href' => 'tel:+35679000182'],
             ]]),
