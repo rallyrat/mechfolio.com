@@ -170,7 +170,16 @@ Every control has default, hover, pressed, focused, disabled and, where it appli
 
 ### Emails
 
-In `apps/api/resources/views/mail`: one layout, with an HTML and a plain-text version of each email. Colours are the light theme, written inline because mail apps ignore stylesheets. Reminders come from the garage by name; invitations and password resets come from Mechfolio. The text versions print names unescaped.
+Views are in `apps/api/resources/views/mail`, the parts they are built from in `views/components/mail`. See them all with `php artisan mechfolio:preview-emails <folder>`, which sends nothing.
+
+- **Header.** Graphite, with the logo and the brake disc from the sign-in screen. Low for everyday emails; tall for an invitation, a welcome or real news. It is the same in light and dark, so the logo always has its own background.
+- **Who it is from.** Reminders come from the garage, with its name in place of the logo, because clients know the garage. Everything else comes from Mechfolio.
+- **One main action**, in orange. The heading alone says what happened.
+- **Parts:** `text`, `button`, `facts` (label and value), `list`, `plate`, `code`, `note`, `divider`, `link`, `unsubscribe`. No other boxes.
+- **Colours** are in `App\Mail\Theme`: light inline, because many mail apps ignore stylesheets, and dark in a style block.
+- **One file per email.** The plain-text version is made from the same view, so the two can't differ.
+- **Pictures** are in `apps/client/public/email/v1`, drawn from `assets/brand/email`. Put a changed picture in a new folder: emails already sent keep using the old one.
+- `mail/library` holds emails that are designed but not sent by anything yet. `LibraryEmail` lists them. Marketing ones can't be made without an unsubscribe link.
 
 ## Accessibility
 

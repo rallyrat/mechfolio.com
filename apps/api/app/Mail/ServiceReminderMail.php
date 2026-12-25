@@ -56,8 +56,9 @@ class ServiceReminderMail extends Mailable
 
         return new Content(
             view: 'mail.service-reminder',
-            text: 'mail.service-reminder-text',
+            text: 'mail.text',
             with: [
+                'template' => 'mail.service-reminder',
                 'firstName' => $client->first_name,
                 'car' => trim($vehicle->make.' '.$vehicle->model),
                 'plate' => $vehicle->plate_display,

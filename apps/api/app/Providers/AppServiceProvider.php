@@ -38,7 +38,8 @@ class AppServiceProvider extends ServiceProvider
             return (new MailMessage)
                 ->subject('Reset your Mechfolio password')
                 ->action('Choose a new password', $url)
-                ->view(['mail.reset-password', 'mail.reset-password-text'], [
+                ->view(['mail.reset-password', 'mail.text'], [
+                    'template' => 'mail.reset-password',
                     'name' => $user->name,
                     'minutes' => (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire'),
                 ]);
