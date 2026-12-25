@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\JobStatus;
+use App\Enums\JobType;
 use App\Models\GarageSettings;
 use App\Models\ServiceSchedule;
 use App\Models\WorkJob;
@@ -26,15 +28,49 @@ final class ServiceScheduleService
         return $result;
     }
 
-    public function upsertFromCompletedServiceJob(WorkJob $job, GarageSettings $settings): ServiceSchedule
+    public function today(): string
     {
-        $performed = Carbon::parse($job->performed_on, $this->timezone())->startOfDay();
-        $nextDue = $this->addCalendarMonths($performed, (int) $settings->default_service_interval_months);
+        return now($this->timezone())->toDateString();
+    }
 
-        $schedule = ServiceSchedule::query()->firstOrNew(['vehicle_id' => $job->vehicle_id]);
-        $schedule->interval_months = (int) $settings->default_service_interval_months;
-        $schedule->next_due_on = $nextDue->toDateString();
-        $schedule->last_service_job_id = $job->id;
+    /**
+     * Set the next service from the latest completed service, whatever order the jobs were entered in.
+     * Returns the schedule when it changed, otherwise null.
+     */
+    public function syncFromServiceHistory(int $vehicleId, GarageSettings $settings): ?ServiceSchedule
+    {
+        $latest = WorkJob::query()
+            ->where('vehicle_id', $vehicleId)
+            ->where('status', JobStatus::Completed)
+            ->where('type', JobType::Service)
+            ->where('resets_service_schedule', true)
+            ->orderByDesc('performed_on')
+            ->orderByDesc('completed_at')
+            ->orderByDesc('id')
+            ->first();
+        if ($latest === null) {
+            return null;
+        }
+
+        $schedule = ServiceSchedule::query()->firstOrNew(['vehicle_id' => $vehicleId]);
+        $sameService = (int) $schedule->last_service_job_id === (int) $latest->id;
+        if ($sameService && $schedule->override_reason !== null) {
+            return null;
+        }
+
+        // Correcting a service keeps the interval it was scheduled with.
+        $months = $sameService && $schedule->interval_months
+            ? (int) $schedule->interval_months
+            : (int) $settings->default_service_interval_months;
+        $performed = Carbon::parse($latest->performed_on, $this->timezone())->startOfDay();
+        $nextDue = $this->addCalendarMonths($performed, $months)->toDateString();
+        if ($sameService && $schedule->next_due_on?->toDateString() === $nextDue) {
+            return null;
+        }
+
+        $schedule->interval_months = $months;
+        $schedule->next_due_on = $nextDue;
+        $schedule->last_service_job_id = $latest->id;
         $schedule->override_reason = null;
         $schedule->revision = (int) ($schedule->revision ?? 0) + 1;
         $schedule->save();

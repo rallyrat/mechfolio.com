@@ -256,7 +256,7 @@ class WorkJobController extends Controller
         try {
             $job = $this->workflow->developerAmend($workJob, $request->user(), $validated, $reason);
         } catch (InvalidArgumentException $e) {
-            return ApiResponse::error($e->getMessage(), status: 403);
+            return ApiResponse::error($e->getMessage(), status: 422);
         }
 
         return ApiResponse::success($job);

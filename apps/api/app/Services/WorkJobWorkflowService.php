@@ -10,7 +10,10 @@ use App\Models\ChecklistTemplate;
 use App\Models\GarageSettings;
 use App\Models\JobChecklistItem;
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Models\WorkJob;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -84,6 +87,7 @@ final class WorkJobWorkflowService
         if ($job->status === JobStatus::Cancelled) {
             throw new InvalidArgumentException('Cancelled jobs cannot be completed.');
         }
+        $this->assertNotInFuture($job->performed_on, 'Change the date before completing it.');
 
         $pending = $job->checklistItems()
             ->where('status', ChecklistItemStatus::Pending)
@@ -116,7 +120,7 @@ final class WorkJobWorkflowService
                 $job->mileage_unit,
                 $job->performed_on,
                 $latestJob?->performed_on,
-                $latestJob?->mileage,
+                $this->mileageService->latestReading($vehicle->id, $job->id, $job->performed_on)?->mileage,
                 $options['mileage_correction_reason'] ?? null,
             );
 
@@ -146,12 +150,7 @@ final class WorkJobWorkflowService
             }
 
             if ($job->type === JobType::Service && $job->resets_service_schedule) {
-                $settings = GarageSettings::current();
-                $schedule = $this->scheduleService->upsertFromCompletedServiceJob($job, $settings);
-                $client = $job->client;
-                if ($client->email && $client->service_email_preference !== ServiceEmailPreference::Disabled) {
-                    $this->reminderDispatchService->enqueueForSchedule($schedule, $client, $client->email);
-                }
+                $this->refreshSchedule($vehicle);
             }
 
             $this->auditService->record($actor, 'work_job.completed', $job);
@@ -166,15 +165,19 @@ final class WorkJobWorkflowService
             throw new InvalidArgumentException('Only developers can amend completed jobs.');
         }
 
-        $before = $job->only(['mileage', 'performed_on', 'notes', 'version']);
+        if (isset($changes['performed_on'])) {
+            $this->assertNotInFuture(Carbon::parse($changes['performed_on']), 'Enter the date the work was done.');
+        }
 
-        return DB::transaction(function () use ($job, $actor, $changes, $reason, $before) {
+        return DB::transaction(function () use ($job, $actor, $changes, $reason) {
+            $vehicle = $job->vehicle()->lockForUpdate()->firstOrFail();
+            $job->refresh();
+            $before = $job->only(['mileage', 'performed_on', 'notes', 'version']);
+            // Did the vehicle's current reading come from this job? Only then does it follow the correction down.
+            $setOdometer = (int) $vehicle->odometer_value === $job->mileage
+                && $this->mileageService->latestReading($vehicle->id)?->is($job);
+
             if (isset($changes['mileage'])) {
-                $vehicle = $job->vehicle;
-                if ((int) $changes['mileage'] < (int) $vehicle->odometer_value) {
-                    $vehicle->odometer_value = (int) $changes['mileage'];
-                    $vehicle->save();
-                }
                 $job->mileage = (int) $changes['mileage'];
             }
             if (isset($changes['performed_on'])) {
@@ -183,12 +186,55 @@ final class WorkJobWorkflowService
             if (array_key_exists('notes', $changes)) {
                 $job->notes = $changes['notes'];
             }
+            $mileageChanged = $job->isDirty('mileage');
+            $dateChanged = $job->isDirty('performed_on');
+
+            if (($mileageChanged || $dateChanged) && $job->mileage !== null) {
+                $newer = $this->mileageService->latestReading($vehicle->id, $job->id, $job->performed_on);
+                if ($newer !== null && $job->mileage > $newer->mileage) {
+                    throw new InvalidArgumentException('Backdated job cannot record higher mileage than a newer job.');
+                }
+            }
+
             $job->version = (int) $job->version + 1;
             $job->save();
+
+            if ($mileageChanged || $dateChanged) {
+                $latest = $this->mileageService->latestReading($vehicle->id);
+                $raises = $latest !== null && $latest->is($job) && $job->mileage > (int) $vehicle->odometer_value;
+                if ($latest !== null && ($setOdometer || $raises)) {
+                    $this->mileageService->setOdometer($vehicle, $latest->mileage, $latest->mileage_unit ?? $vehicle->odometer_unit);
+                    $vehicle->save();
+                }
+            }
+            if ($dateChanged && $job->type === JobType::Service && $job->resets_service_schedule) {
+                $this->refreshSchedule($vehicle);
+            }
 
             $this->auditService->record($actor, 'work_job.amended', $job, $reason, $before, $job->only(['mileage', 'performed_on', 'notes', 'version']));
 
             return $job->fresh();
         });
+    }
+
+    /** Recalculate the next service and queue its reminder. A date already past needs a call, not an "upcoming" email. */
+    private function refreshSchedule(Vehicle $vehicle): void
+    {
+        $schedule = $this->scheduleService->syncFromServiceHistory($vehicle->id, GarageSettings::current());
+        if ($schedule === null || $schedule->next_due_on->toDateString() < $this->scheduleService->today()) {
+            return;
+        }
+
+        $client = $vehicle->client;
+        if ($client->email && $client->service_email_preference !== ServiceEmailPreference::Disabled) {
+            $this->reminderDispatchService->enqueueForSchedule($schedule, $client, $client->email);
+        }
+    }
+
+    private function assertNotInFuture(CarbonInterface $performedOn, string $advice): void
+    {
+        if ($performedOn->toDateString() > $this->scheduleService->today()) {
+            throw new InvalidArgumentException("The job’s date, {$performedOn->format('d/m/Y')}, is in the future. {$advice}");
+        }
     }
 }

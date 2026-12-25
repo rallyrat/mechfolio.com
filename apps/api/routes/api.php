@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\GarageSettingsController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\ReminderController;
 use App\Http\Controllers\Api\SearchController;
+use App\Http\Controllers\Api\ServiceScheduleController;
 use App\Http\Controllers\Api\UserManagementController;
 use App\Http\Controllers\Api\VehicleController;
 use App\Http\Controllers\Api\WorkJobController;
@@ -53,6 +54,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::get('reminders', [ReminderController::class, 'index']);
     Route::get('reminders/{reminderDelivery}/preview', [ReminderController::class, 'preview']);
+
+    Route::get('service-schedules', [ServiceScheduleController::class, 'index']);
 
     Route::get('garage-settings', [GarageSettingsController::class, 'show']);
     Route::patch('garage-settings', [GarageSettingsController::class, 'update']);
