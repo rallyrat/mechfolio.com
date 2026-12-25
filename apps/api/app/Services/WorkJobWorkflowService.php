@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\ChecklistItemStatus;
 use App\Enums\JobStatus;
 use App\Enums\JobType;
-use App\Enums\ServiceEmailPreference;
 use App\Models\ChecklistTemplate;
 use App\Models\GarageSettings;
 use App\Models\JobChecklistItem;
@@ -81,32 +80,13 @@ final class WorkJobWorkflowService
      */
     public function complete(WorkJob $job, User $actor, array $options = []): WorkJob
     {
-        if ($job->status === JobStatus::Completed) {
-            throw new InvalidArgumentException('Job is already completed.');
-        }
-        if ($job->status === JobStatus::Cancelled) {
-            throw new InvalidArgumentException('Cancelled jobs cannot be completed.');
-        }
-        $this->assertNotInFuture($job->performed_on, 'Change the date before completing it.');
-
-        $pending = $job->checklistItems()
-            ->where('status', ChecklistItemStatus::Pending)
-            ->count();
-
-        if ($pending > 0) {
-            if (! ($options['acknowledge_unresolved'] ?? false)) {
-                throw new InvalidArgumentException(
-                    "{$pending} checklist item(s) are still pending. Resolve them or acknowledge with a reason."
-                );
-            }
-            $reason = trim((string) ($options['acknowledge_reason'] ?? ''));
-            if ($reason === '') {
-                throw new InvalidArgumentException('Provide a reason when acknowledging unresolved checklist items.');
-            }
-        }
-
-        return DB::transaction(function () use ($job, $actor, $options, $pending) {
+        return DB::transaction(function () use ($job, $actor, $options) {
+            // Lock before checking, so that two people completing the same job cannot both succeed.
             $vehicle = $job->vehicle()->lockForUpdate()->firstOrFail();
+            WorkJob::query()->whereKey($job->id)->lockForUpdate()->firstOrFail();
+            $job->refresh();
+            $pending = $this->assertCanComplete($job, $options);
+
             $latestJob = WorkJob::query()
                 ->where('vehicle_id', $vehicle->id)
                 ->where('status', JobStatus::Completed)
@@ -157,6 +137,35 @@ final class WorkJobWorkflowService
 
             return $job->fresh(['checklistItems', 'parts', 'vehicle', 'client', 'vehicle.serviceSchedule']);
         });
+    }
+
+    /** Returns how many checklist items were acknowledged as unresolved. */
+    private function assertCanComplete(WorkJob $job, array $options): int
+    {
+        if ($job->status === JobStatus::Completed) {
+            throw new InvalidArgumentException('Job is already completed.');
+        }
+        if ($job->status === JobStatus::Cancelled) {
+            throw new InvalidArgumentException('Cancelled jobs cannot be completed.');
+        }
+        $this->assertNotInFuture($job->performed_on, 'Change the date before completing it.');
+
+        $pending = $job->checklistItems()
+            ->where('status', ChecklistItemStatus::Pending)
+            ->count();
+
+        if ($pending > 0) {
+            if (! ($options['acknowledge_unresolved'] ?? false)) {
+                throw new InvalidArgumentException(
+                    "{$pending} checklist item(s) are still pending. Resolve them or acknowledge with a reason."
+                );
+            }
+            if (trim((string) ($options['acknowledge_reason'] ?? '')) === '') {
+                throw new InvalidArgumentException('Provide a reason when acknowledging unresolved checklist items.');
+            }
+        }
+
+        return $pending;
     }
 
     public function developerAmend(WorkJob $job, User $actor, array $changes, string $reason): WorkJob
@@ -217,18 +226,11 @@ final class WorkJobWorkflowService
         });
     }
 
-    /** Recalculate the next service and queue its reminder. A date already past needs a call, not an "upcoming" email. */
+    /** Recalculate the next service, then replace the reminder for the old date with one for the new date. */
     private function refreshSchedule(Vehicle $vehicle): void
     {
-        $schedule = $this->scheduleService->syncFromServiceHistory($vehicle->id, GarageSettings::current());
-        if ($schedule === null || $schedule->next_due_on->toDateString() < $this->scheduleService->today()) {
-            return;
-        }
-
-        $client = $vehicle->client;
-        if ($client->email && $client->service_email_preference !== ServiceEmailPreference::Disabled) {
-            $this->reminderDispatchService->enqueueForSchedule($schedule, $client, $client->email);
-        }
+        $this->scheduleService->syncFromServiceHistory($vehicle->id, GarageSettings::current());
+        $this->reminderDispatchService->syncVehicle($vehicle->id);
     }
 
     private function assertNotInFuture(CarbonInterface $performedOn, string $advice): void

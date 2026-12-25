@@ -60,9 +60,13 @@ Conflict (optimistic lock): HTTP 409 with `code: "version_conflict"`.
 
 ## Reminder pipeline
 
-1. Qualifying completed **service** job updates `service_schedules`.
-2. Every hour, `mechfolio:dispatch-reminders` claims the reminders that are due. Each row is claimed once, so two runs can't send the same reminder.
-3. The same command checks the owner, email address, email preference and archive state again, then sends.
-4. The outcome is stored: `accepted` (the mail server took it), `failed` or `needs_attention`. Nothing is called "delivered", because the app gets no delivery receipt.
+1. A completed **service** job sets the next date in `service_schedules`.
+2. `ReminderDispatchService::syncVehicle` keeps one waiting reminder per service, for the current owner and address. It runs when a service is completed or corrected, when a vehicle changes owner, and when a client's email, preference or archive state changes. `mechfolio:sync-reminders` repeats it for every vehicle each night.
+3. Every hour, `mechfolio:dispatch-reminders` corrects and claims the reminders that are due, then sends each one while its row is locked. Two runs can't send the same reminder, and a run that is cut off is picked up by the next.
+4. A failed email is tried again after 1, 6 and 24 hours. After that it stays `failed` until someone sends or dismisses it.
+5. A reminder whose service date has passed is never sent automatically. It becomes `needs_attention`, for a phone call.
+6. `accepted` means the mail server took the email. Nothing is called "delivered", because the app gets no delivery receipt.
 
-Sending is off unless `REMINDERS_SEND_ENABLED=true`.
+The link in each reminder that stops further ones is signed and needs no account.
+
+Sending is off unless `REMINDERS_SEND_ENABLED=true`. Until then reminders wait, and the app says that emails are off.

@@ -8,9 +8,10 @@ import { RegPlate } from '@/src/components/ui/RegPlate';
 import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
 import { FilterTabs } from '@/src/components/ui/SegmentedControl';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
-import { EmptyState, ErrorState } from '@/src/components/ui/States';
+import { EmptyState, ErrorState, Notice } from '@/src/components/ui/States';
 import { StatusBadge } from '@/src/components/ui/StatusBadge';
 import { Txt } from '@/src/components/ui/Txt';
+import { EmailsOffNotice } from '@/src/features/records/EmailsOffNotice';
 import { ReminderRow } from '@/src/features/records/rows';
 import { usePagedList } from '@/src/hooks/usePagedList';
 import { spacing } from '@/src/theme/tokens';
@@ -19,7 +20,7 @@ import { reminderTiming } from '@/src/utils/reminders';
 
 const EMPTY: Record<ReminderBucket, { title: string; message: string }> = {
   upcoming: { title: 'No upcoming reminders', message: 'Completing a service job schedules the client’s next one.' },
-  overdue: { title: 'Nothing overdue', message: 'Services that pass their date before a reminder goes out are listed here.' },
+  overdue: { title: 'Nothing overdue', message: 'Services that passed their date with no email sent are listed here.' },
   needs_attention: { title: 'Nothing needs attention', message: 'Reminders that couldn’t be sent are listed here.' },
   closed: { title: 'No past reminders', message: 'Sent and cancelled reminders are kept here.' },
 };
@@ -42,12 +43,18 @@ const COLUMNS: Column<ReminderDelivery>[] = [
   { key: 'status', title: 'Status', width: 140, render: (r) => <StatusBadge kind="reminder" reminder={r} /> },
 ];
 
-// Every upcoming reminder has the same status, so the column would only repeat the tab.
+// Almost every upcoming reminder has the same status, so the column would only repeat the tab.
 const UPCOMING_COLUMNS = COLUMNS.filter((c) => c.key !== 'status');
 
 export default function RemindersIndex() {
   const [bucket, setBucket] = useState<ReminderBucket>('upcoming');
-  const list = usePagedList((page) => listReminders({ page }), [], 'Reminders didn’t load.');
+  const [emailsOff, setEmailsOff] = useState(false);
+  const fetchPage = async (page: number) => {
+    const next = await listReminders({ page });
+    setEmailsOff(!next.sending_enabled);
+    return next;
+  };
+  const list = usePagedList(fetchPage, [], 'Reminders didn’t load.');
   const by = (b: ReminderBucket) => (list.items ?? []).filter((r) => reminderFilterBucket(r) === b);
   const shown = by(bucket);
   // Soonest first for what is ahead; newest first for what is done.
@@ -67,6 +74,7 @@ export default function RemindersIndex() {
           { value: 'closed', label: 'History' },
         ]}
       />
+      {emailsOff ? <EmailsOffNotice /> : null}
       {list.items ? (
         <>
           {shown.length ? (

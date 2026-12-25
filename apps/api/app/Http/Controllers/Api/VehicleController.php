@@ -8,6 +8,7 @@ use App\Models\RecentVehicleOpen;
 use App\Models\Vehicle;
 use App\Models\VehicleOwnership;
 use App\Services\PlateNormalizer;
+use App\Services\ReminderDispatchService;
 use App\Services\VinValidator;
 use App\Support\ApiResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -21,6 +22,7 @@ class VehicleController extends Controller
     public function __construct(
         private readonly PlateNormalizer $plates,
         private readonly VinValidator $vinValidator,
+        private readonly ReminderDispatchService $reminders,
     ) {}
 
     public function index(Request $request)
@@ -205,6 +207,8 @@ class VehicleController extends Controller
                 'client_id' => $validated['client_id'],
                 'started_at' => now(),
             ]);
+
+            $this->reminders->syncVehicle($vehicle->id);
         });
 
         return ApiResponse::success($vehicle->fresh()->load('client'));

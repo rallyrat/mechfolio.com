@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Models\GarageSettings;
 use App\Models\Invitation;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -21,19 +22,21 @@ class InvitationMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(
-            subject: 'You are invited to Mechfolio',
-        );
+        return new Envelope(subject: 'You are invited to Mechfolio');
     }
 
     public function content(): Content
     {
         return new Content(
+            view: 'mail.invitation',
             text: 'mail.invitation-text',
             with: [
                 'name' => $this->invitation->name,
+                'garageName' => GarageSettings::current()->garage_name,
                 'acceptUrl' => $this->acceptUrl,
-                'expiresAt' => $this->invitation->expires_at,
+                'expiresAt' => $this->invitation->expires_at
+                    ->timezone(config('mechfolio.garage_timezone', 'Europe/Malta'))
+                    ->format('d/m/Y H:i'),
             ],
         );
     }

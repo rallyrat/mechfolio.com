@@ -6,10 +6,17 @@ export async function listReminders(params?: { status?: ReminderDeliveryStatus; 
   if (params?.status) search.set('status', params.status);
   if (params?.page) search.set('page', String(params.page));
   const qs = search.toString();
-  const { data } = await apiRequest<Paginated<ReminderDelivery>>(
-    `/reminders${qs ? `?${qs}` : ''}`,
-  );
-  return data;
+  const { data, meta } = await apiRequest<Paginated<ReminderDelivery>>(`/reminders${qs ? `?${qs}` : ''}`);
+  const sending_enabled = meta?.sending_enabled !== false;
+  return { ...data, sending_enabled, data: data.data.map((r) => ({ ...r, sending_enabled })) };
+}
+
+export async function sendReminder(id: number) {
+  await apiRequest(`/reminders/${id}/send`, { method: 'POST' });
+}
+
+export async function dismissReminder(id: number) {
+  await apiRequest(`/reminders/${id}/dismiss`, { method: 'POST' });
 }
 
 export async function previewReminder(id: number) {

@@ -141,6 +141,10 @@ export type ReminderDelivery = {
   claimed_at: string | null;
   sent_at: string | null;
   failure_reason: string | null;
+  /** Set while a failed email will still be tried again on its own. */
+  next_attempt_at: string | null;
+  /** Whether the server sends reminders at all. The same for every row; added when the list is read. */
+  sending_enabled: boolean;
   vehicle?: Vehicle;
   client?: Client;
 };
@@ -176,6 +180,8 @@ export type GarageSettings = {
   reminder_lead_days: number;
   odometer_unit: OdometerUnit;
   vin_override_enabled: boolean;
+  /** Set in the server's configuration, so it is shown but cannot be changed here. */
+  reminders_send_enabled: boolean;
   version: number;
 };
 

@@ -6,12 +6,14 @@ Paths and names below are examples. Use the ones from your own installation.
 
 | Process | Command | Purpose |
 |---|---|---|
-| Scheduler | cron: `* * * * * cd /path/to/apps/api && php artisan schedule:run` | Sends due reminders every hour |
+| Scheduler | cron: `* * * * * cd /path/to/apps/api && php artisan schedule:run` | Sends due reminders every hour and checks all waiting ones each night |
 | Queue worker | `php artisan queue:work database --tries=3` | Ready for queued jobs. Nothing is queued yet |
 
 Invitations and password resets are sent during the request. Reminders are sent by the scheduled command `mechfolio:dispatch-reminders`, and only when `REMINDERS_SEND_ENABLED=true`.
 
-Each reminder ends as `accepted` (the mail server took it), `failed` or `needs_attention`.
+Before switching reminders on, run `php artisan mechfolio:sync-reminders`, which sends nothing, and look through the Reminders screen. Every reminder that is due and whose service date is still ahead goes out in the next hourly runs, 50 at a time.
+
+`APP_URL` and `APP_KEY` are used for the link in each email that stops reminders. Changing the key breaks the links in emails already sent.
 
 ## First account
 

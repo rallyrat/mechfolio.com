@@ -5,12 +5,16 @@ namespace App\Http\Controllers\Api;
 use App\Concerns\ChecksVersion;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
+use App\Services\ReminderDispatchService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ClientController extends Controller
 {
     use ChecksVersion;
+
+    public function __construct(private readonly ReminderDispatchService $reminders) {}
 
     public function index(Request $request)
     {
@@ -97,8 +101,14 @@ class ClientController extends Controller
         }
 
         $client->fill($validated);
+        $remindersAffected = $client->isDirty(['email', 'service_email_preference']);
         $this->bumpVersion($client);
-        $client->save();
+        DB::transaction(function () use ($client, $remindersAffected) {
+            $client->save();
+            if ($remindersAffected) {
+                $this->reminders->syncClient($client);
+            }
+        });
 
         return ApiResponse::success($client->fresh());
     }
@@ -111,7 +121,10 @@ class ClientController extends Controller
         }
         $client->archived_at = now();
         $this->bumpVersion($client);
-        $client->save();
+        DB::transaction(function () use ($client) {
+            $client->save();
+            $this->reminders->syncClient($client);
+        });
 
         return ApiResponse::success($client->fresh());
     }

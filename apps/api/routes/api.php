@@ -9,11 +9,13 @@ use App\Http\Controllers\Api\GarageSettingsController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\ReminderController;
 use App\Http\Controllers\Api\SearchController;
+use App\Http\Controllers\Api\ServiceEmailOptOutController;
 use App\Http\Controllers\Api\ServiceScheduleController;
 use App\Http\Controllers\Api\UserManagementController;
 use App\Http\Controllers\Api\VehicleController;
 use App\Http\Controllers\Api\WorkJobController;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 Route::prefix('auth')->group(function () {
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
@@ -23,6 +25,15 @@ Route::prefix('auth')->group(function () {
 
 Route::get('invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:20,1');
 Route::post('invitations/accept', [InvitationController::class, 'accept'])->middleware('throttle:10,1');
+
+// Opened from an email, so there is no session: the signature in the link is the proof.
+Route::prefix('service-emails/{client}/stop')
+    ->middleware('throttle:20,1')
+    ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)
+    ->group(function () {
+        Route::get('/', [ServiceEmailOptOutController::class, 'show'])->name('service-emails.stop');
+        Route::post('/', [ServiceEmailOptOutController::class, 'store']);
+    });
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -54,6 +65,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::get('reminders', [ReminderController::class, 'index']);
     Route::get('reminders/{reminderDelivery}/preview', [ReminderController::class, 'preview']);
+
+    Route::post('reminders/{reminderDelivery}/send', [ReminderController::class, 'send'])->middleware('throttle:20,1');
+    Route::post('reminders/{reminderDelivery}/dismiss', [ReminderController::class, 'dismiss']);
 
     Route::get('service-schedules', [ServiceScheduleController::class, 'index']);
 

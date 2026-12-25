@@ -168,6 +168,10 @@ Domain parts are in `src/features`: `records` (rows, pickers, attachments), `job
 
 Every control has default, hover, pressed, focused, disabled and, where it applies, loading and error. Focus is a 2 px ring with a 2 px gap, or a double border on fields. Disabled buttons turn neutral instead of fading.
 
+### Emails
+
+In `apps/api/resources/views/mail`: one layout, with an HTML and a plain-text version of each email. Colours are the light theme, written inline because mail apps ignore stylesheets. Reminders come from the garage by name; invitations and password resets come from Mechfolio. The text versions print names unescaped.
+
 ## Accessibility
 
 Target: WCAG 2.2 AA.
@@ -192,8 +196,6 @@ These would improve the API, most useful first.
 
 1. **VIN check digit.** European manufacturers are not required to use it, so correct VINs are refused until a manager turns on the override. Make it a warning.
 2. **Signed attachment links and thumbnails.** On phones, PDFs cannot be opened because the system viewer cannot send the sign-in token.
-3. **Early services leave the old reminder pending** until it is due to go out. Cancel it when a newer schedule replaces it.
-4. **Garage name and odometer unit** are stored but not used in emails or for new vehicles.
-5. **Staff list for everyone.** Only managers can list users, so staff cannot assign a job.
-6. **Sorting** for the client and vehicle lists.
-7. **Branded emails** using the garage's name and this palette.
+3. **Odometer unit** in garage settings is not used for new vehicles.
+4. **Staff list for everyone.** Only managers can list users, so staff cannot assign a job.
+5. **Sorting** for the client and vehicle lists.

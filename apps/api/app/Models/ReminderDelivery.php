@@ -14,6 +14,7 @@ class ReminderDelivery extends Model
     protected $fillable = [
         'service_schedule_id', 'vehicle_id', 'client_id', 'recipient_email', 'due_on', 'scheduled_send_on',
         'status', 'claimed_at', 'sent_at', 'failure_reason', 'schedule_revision',
+        'attempts', 'next_attempt_at', 'dismissed_at',
     ];
 
     protected function casts(): array
@@ -24,6 +25,8 @@ class ReminderDelivery extends Model
             'status' => ReminderDeliveryStatus::class,
             'claimed_at' => 'datetime',
             'sent_at' => 'datetime',
+            'next_attempt_at' => 'datetime',
+            'dismissed_at' => 'datetime',
         ];
     }
 

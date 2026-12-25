@@ -6,7 +6,7 @@ import { RegPlate } from '@/src/components/ui/RegPlate';
 import { StatusBadge } from '@/src/components/ui/StatusBadge';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { clientDisplayName, dueSoon, formatDate, formatDistance, isReminderOverdue, jobTypeLabel, vehicleName } from '@/src/utils/format';
-import { reminderTiming } from '@/src/utils/reminders';
+import { needsAction, reminderTiming } from '@/src/utils/reminders';
 
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ') || undefined;
 
@@ -107,8 +107,11 @@ export function ReminderRow({ reminder: r }: { reminder: ReminderDelivery }) {
       subtitle={
         pending
           ? `Service due ${formatDate(r.due_on)}\n${reminderTiming(r)}`
-          : join(`Due ${formatDate(r.due_on)}`, r.client && clientDisplayName(r.client))
+          : [join(`Due ${formatDate(r.due_on)}`, r.client && clientDisplayName(r.client)), needsAction(r) && reminderTiming(r)]
+              .filter(Boolean)
+              .join('\n')
       }
+      subtitleLines={3}
       meta={isMobile ? undefined : badge}
       below={isMobile ? badge : undefined}
     />
