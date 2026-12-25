@@ -27,7 +27,6 @@ const EMPTY = {
   copy: false,
   copy_email: '',
   unit: 'km' as OdometerUnit,
-  vin_override: false,
 };
 
 const valuesOf = (s: GarageSettings): typeof EMPTY => ({
@@ -40,7 +39,6 @@ const valuesOf = (s: GarageSettings): typeof EMPTY => ({
   copy: s.reminder_copy_enabled,
   copy_email: s.reminder_copy_email ?? '',
   unit: s.odometer_unit,
-  vin_override: s.vin_override_enabled,
 });
 
 const within = (n: number | undefined, min: number, max: number) => n !== undefined && n >= min && n <= max;
@@ -92,7 +90,6 @@ export default function GarageSettingsScreen() {
         default_service_interval_months: interval,
         reminder_lead_days: lead,
         odometer_unit: values.unit,
-        vin_override_enabled: values.vin_override,
         version: settings.version,
       });
       setSettings(updated);
@@ -152,16 +149,6 @@ export default function GarageSettingsScreen() {
               {values.copy ? (
                 <TextField label="Send copies to" required value={values.copy_email} onChangeText={set('copy_email')} keyboardType="email-address" inputMode="email" autoCapitalize="none" autoCorrect={false} error={errors.copy_email} />
               ) : null}
-            </Panel>
-          </Section>
-          <Section title="Vehicles">
-            <Panel>
-              <ToggleRow
-                label="Accept VINs that fail the check digit"
-                hint="Many European vehicles don’t use the check digit. Turn this on if correct VINs are refused."
-                value={values.vin_override}
-                onChange={set('vin_override')}
-              />
             </Panel>
           </Section>
         </>

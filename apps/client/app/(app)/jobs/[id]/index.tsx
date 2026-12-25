@@ -200,6 +200,7 @@ export default function JobDetailScreen() {
         jobId={job.id}
         items={job.checklist_items ?? []}
         readOnly={readOnly}
+        left={job.checklist_acknowledgement}
         onChange={(update) => setJob((cur) => (cur ? { ...cur, checklist_items: update(cur.checklist_items ?? []) } : cur))}
       />
       <Parts

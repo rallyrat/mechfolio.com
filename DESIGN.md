@@ -153,16 +153,16 @@ In `src/components/ui`. Look here before writing a new one.
 | `ListRow`, `DataTable` | Rows on narrow screens, table from 1024 with the same data. Real links on the web |
 | `Button`, `IconButton`, `TextLink` | Primary, secondary, ghost, danger. One primary per screen |
 | `TextField`, `DateField`, `SearchField`, `ToggleRow`, `SegmentedControl`, `InlineAdd` | Label always visible, `(required)` in words, one line of help or error |
-| `FormFooter` | Save and Cancel for every form |
+| `FormFooter` | Save and Cancel for every form, and at most one other way to save. On phones that takes the place of Cancel, because Back is at the top |
 | `RegPlate`, `StatusBadge`, `Avatar`, `SegmentProgress` | Identity and status |
 | `Dialog`, `ConfirmDialog` | Centred on desktop, bottom sheet on phones. Buttons say what they do: "Deactivate", not "OK" |
 | `Toast` | Result of an action. Use `Notice` for a message about the content on screen |
 | `EmptyState`, `ErrorState`, `ListSkeleton` | Every list has all three |
 | `CrashScreen` | Last resort when a screen breaks |
 
-Shared behaviour in `src/hooks`: `useForm` (validation on submit, then live), `useUnsavedChanges`, `useResource` and `usePagedList` (loading, retry, refresh on return), `useSearch`.
+Shared behaviour in `src/hooks`: `useForm` (validation on submit, then live), `useUnsavedChanges`, `useResource` and `usePagedList` (loading, retry, refresh on return), `useSearch`, `useRequestKey` (a form sent twice creates one record).
 
-Domain parts are in `src/features`: `records` (rows, pickers, attachments), `jobs`, `vehicles`, `home`.
+Domain parts are in `src/features`: `records` (rows, pickers, duplicate warnings, attachments), `jobs`, `vehicles`, `home`.
 
 ### States
 
@@ -187,6 +187,8 @@ Target: WCAG 2.2 AA.
 - Sentence case. No exclamation marks.
 - Errors say what happened and what to do: "The client wasn't saved. Check your connection and try again."
 - Empty lists say what fills them.
+- Lists and search results that are cut short say so.
+- Warn about a likely mistake, such as a phone number that is already saved, but never block it.
 - Dates as 24/12/2026, distances as 38 120 km with a space that does not break.
 - The API role `developer` is shown as **Manager** and `user` as **Staff**.
 
@@ -194,8 +196,7 @@ Target: WCAG 2.2 AA.
 
 These would improve the API, most useful first.
 
-1. **VIN check digit.** European manufacturers are not required to use it, so correct VINs are refused until a manager turns on the override. Make it a warning.
-2. **Signed attachment links and thumbnails.** On phones, PDFs cannot be opened because the system viewer cannot send the sign-in token.
-3. **Odometer unit** in garage settings is not used for new vehicles.
-4. **Staff list for everyone.** Only managers can list users, so staff cannot assign a job.
-5. **Sorting** for the client and vehicle lists.
+1. **Signed attachment links and thumbnails.** On phones, PDFs cannot be opened because the system viewer cannot send the sign-in token.
+2. **Odometer unit** in garage settings is not used for new vehicles.
+3. **Staff list for everyone.** Only managers can list users, so staff cannot assign a job.
+4. **Sorting** for the client and vehicle lists.

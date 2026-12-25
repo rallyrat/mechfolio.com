@@ -11,6 +11,8 @@ use App\Models\JobChecklistItem;
 use App\Models\JobPart;
 use App\Models\Vehicle;
 use App\Models\WorkJob;
+use App\Services\CreateOnce;
+use App\Services\RecordSearch;
 use App\Services\WorkJobWorkflowService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
@@ -21,12 +23,16 @@ class WorkJobController extends Controller
 {
     use ChecksVersion;
 
-    public function __construct(private readonly WorkJobWorkflowService $workflow) {}
+    public function __construct(
+        private readonly WorkJobWorkflowService $workflow,
+        private readonly RecordSearch $search,
+        private readonly CreateOnce $once,
+    ) {}
 
     public function index(Request $request)
     {
         $this->authorize('viewAny', WorkJob::class);
-        $query = WorkJob::query()->with(['vehicle', 'client'])->orderByDesc('performed_on')->orderByDesc('id');
+        $query = WorkJob::query()->with(['vehicle', 'client', 'parts'])->orderByDesc('performed_on')->orderByDesc('id');
         if ($request->filled('vehicle_id')) {
             $query->where('vehicle_id', $request->integer('vehicle_id'));
         }
@@ -37,20 +43,13 @@ class WorkJobController extends Controller
             $query->where('assigned_to', $request->integer('assigned_to'));
         }
         if ($request->filled('q')) {
-            $term = trim((string) $request->input('q'));
-            $plateNorm = app(\App\Services\PlateNormalizer::class)->normalize($term);
-            $query->where(function ($q) use ($term, $plateNorm) {
-                $q->whereHas('vehicle', function ($v) use ($term, $plateNorm) {
-                    $v->where('plate_normalized', 'ilike', "%{$plateNorm}%")
-                        ->orWhere('plate_display', 'ilike', "%{$term}%");
-                })->orWhereHas('client', function ($c) use ($term) {
-                    $c->where('first_name', 'ilike', "%{$term}%")
-                        ->orWhere('surname', 'ilike', "%{$term}%");
-                });
-            });
+            $this->search->jobs($query, trim((string) $request->input('q')));
         }
 
-        return ApiResponse::success($query->paginate(25));
+        $page = $query->paginate(25);
+        $page->getCollection()->each(fn (WorkJob $job) => $job->append('summary')->makeHidden('parts'));
+
+        return ApiResponse::success($page);
     }
 
     public function store(Request $request)
@@ -65,15 +64,26 @@ class WorkJobController extends Controller
             'assigned_to' => ['nullable', 'exists:users,id'],
             'reported_issue' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
+            'status' => ['sometimes', 'in:draft,in_progress'],
             'resets_service_schedule' => ['sometimes', 'boolean'],
         ]);
 
+        return $this->once->handle(
+            $request,
+            fn () => DB::transaction(fn () => $this->create($validated)),
+            fn (WorkJob $job) => ApiResponse::success($job->load('checklistItems'), status: 201),
+        );
+    }
+
+    /** @param  array<string, mixed>  $validated */
+    private function create(array $validated): WorkJob
+    {
         $vehicle = Vehicle::query()->findOrFail($validated['vehicle_id']);
         $job = WorkJob::query()->create([
             ...$validated,
             'client_id' => $vehicle->client_id,
             'type' => JobType::from($validated['type']),
-            'status' => JobStatus::Draft,
+            'status' => JobStatus::from($validated['status'] ?? JobStatus::Draft->value),
             'resets_service_schedule' => $validated['resets_service_schedule'] ?? ($validated['type'] === 'service'),
         ]);
 
@@ -81,14 +91,25 @@ class WorkJobController extends Controller
             $this->workflow->seedChecklistFromTemplate($job);
         }
 
-        return ApiResponse::success($job->load('checklistItems'), status: 201);
+        return $job;
     }
 
     public function show(WorkJob $workJob)
     {
         $this->authorize('view', $workJob);
 
-        return ApiResponse::success($workJob->load(['checklistItems', 'parts', 'vehicle', 'client']));
+        $workJob->load(['checklistItems', 'parts', 'vehicle', 'client', 'checklistAcknowledgement.actor']);
+        $acknowledged = $workJob->checklistAcknowledgement;
+
+        return ApiResponse::success([
+            ...$workJob->makeHidden('checklistAcknowledgement')->toArray(),
+            // Why tasks were left open when the job was completed.
+            'checklist_acknowledgement' => $acknowledged ? [
+                'reason' => $acknowledged->reason,
+                'by' => $acknowledged->actor?->name,
+                'at' => $acknowledged->created_at,
+            ] : null,
+        ]);
     }
 
     public function update(Request $request, WorkJob $workJob)

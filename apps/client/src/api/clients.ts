@@ -23,8 +23,9 @@ export async function createClient(payload: {
   phone?: string;
   notes?: string;
   service_email_preference?: 'enabled' | 'disabled';
-}): Promise<Client> {
-  const { data } = await apiRequest<Client>('/clients', { method: 'POST', body: payload });
+  accept_duplicate?: boolean;
+}, requestKey: string): Promise<Client> {
+  const { data } = await apiRequest<Client>('/clients', { method: 'POST', body: payload, requestKey });
   return data;
 }
 

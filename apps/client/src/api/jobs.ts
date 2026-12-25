@@ -38,9 +38,10 @@ export async function createJob(payload: {
   assigned_to?: number;
   reported_issue?: string;
   notes?: string;
+  status?: 'draft' | 'in_progress';
   resets_service_schedule?: boolean;
-}): Promise<WorkJob> {
-  const { data } = await apiRequest<WorkJob>('/work-jobs', { method: 'POST', body: payload });
+}, requestKey: string): Promise<WorkJob> {
+  const { data } = await apiRequest<WorkJob>('/work-jobs', { method: 'POST', body: payload, requestKey });
   return data;
 }
 

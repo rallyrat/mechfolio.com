@@ -32,7 +32,19 @@ export function vehicleValues(v: Vehicle): VehicleValues {
   };
 }
 
-export function checkVehicle(v: VehicleValues): Partial<Record<keyof VehicleValues, string>> {
+/** Spaces and hyphens only make a VIN easier to read. */
+const plainVin = (s: string) => s.replace(/[\s-]+/g, '').toUpperCase();
+
+function checkVin(typed: string): string | undefined {
+  const vin = plainVin(typed);
+  if (!vin) return undefined;
+  if (/[IOQ]/.test(vin)) return 'A VIN never has the letters I, O or Q. Check for a 1 or a 0.';
+  if (/[^A-Z0-9]/.test(vin)) return 'A VIN has only letters and digits.';
+  return vin.length === 17 ? undefined : `A VIN has 17 characters. This one has ${vin.length}.`;
+}
+
+/** `saved`: when editing. A VIN from before this check must not stand in the way of other changes. */
+export function checkVehicle(v: VehicleValues, saved?: Vehicle): Partial<Record<keyof VehicleValues, string>> {
   const year = wholeNumber(v.year);
   const odometer = wholeNumber(v.odometer);
   return {
@@ -41,6 +53,7 @@ export function checkVehicle(v: VehicleValues): Partial<Record<keyof VehicleValu
     model: v.model.trim() ? undefined : 'Enter the model, like Yaris.',
     year: year === undefined || (year >= 1900 && year <= 2100) ? undefined : 'Enter a four-digit year.',
     odometer: Number.isNaN(odometer) ? NOT_WHOLE : undefined,
+    vin: saved && plainVin(v.vin) === plainVin(saved.vin ?? '') ? undefined : checkVin(v.vin),
   };
 }
 
@@ -133,9 +146,9 @@ export function VehicleFields({
             autoCapitalize="characters"
             autoCorrect={false}
             autoComplete="off"
-            maxLength={17}
+            maxLength={32}
             error={errors.vin}
-            hint={values.vin.trim() ? `${values.vin.trim().length} of 17 characters` : '17 characters, on the logbook or windscreen'}
+            hint={plainVin(values.vin) ? `${plainVin(values.vin).length} of 17 characters` : '17 characters, on the logbook or windscreen'}
           />
           <TextField label="Body type" value={values.body_type} onChangeText={set('body_type')} error={errors.body_type} placeholder="Hatchback, van, estate" />
           <TextField label="Notes" value={values.notes} onChangeText={set('notes')} multiline error={errors.notes} />

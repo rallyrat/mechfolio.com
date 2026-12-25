@@ -14,6 +14,7 @@ import { TextLink } from '@/src/components/ui/TextLink';
 import { Txt } from '@/src/components/ui/Txt';
 import { NextServices, OpenJobs } from '@/src/features/home/WorkshopSections';
 import { useWorkshop } from '@/src/features/home/useWorkshop';
+import { MoreMatches } from '@/src/features/records/MoreMatches';
 import { ClientRow, VehicleRow } from '@/src/features/records/rows';
 import { useSearch } from '@/src/hooks/useSearch';
 import { spacing } from '@/src/theme/tokens';
@@ -155,6 +156,7 @@ function Results({ query, search, vehicleHref, selectedVehicleId }: ListProps & 
               <VehicleRow key={v.id} vehicle={v} href={vehicleHref(v.id)} selected={selectedVehicleId === v.id} />
             ))}
           </ListGroup>
+          {result.vehicles_has_more ? <MoreMatches shown={vehicles.length} /> : null}
         </Section>
       ) : null}
       {clients.length ? (
@@ -164,6 +166,7 @@ function Results({ query, search, vehicleHref, selectedVehicleId }: ListProps & 
               <ClientRow key={c.id} client={c} href={`/clients/${c.id}`} />
             ))}
           </ListGroup>
+          {result.clients_has_more ? <MoreMatches shown={clients.length} /> : null}
         </Section>
       ) : null}
     </View>

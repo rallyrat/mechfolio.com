@@ -9,7 +9,7 @@ const REASONS: Record<string, string> = {
   'Client has no email.': 'The client has no email address',
   'Already reminded.': 'The client was already reminded',
   'Replaced by another reminder.': 'Replaced by another reminder',
-  'Service date passed.': 'No email went out before the service date',
+  'Service date passed.': 'Not sent in time',
   'Dismissed.': 'Dismissed',
 };
 

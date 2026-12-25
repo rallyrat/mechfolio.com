@@ -5,8 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Concerns\ChecksVersion;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
+use App\Services\CreateOnce;
+use App\Services\DuplicateFinder;
 use App\Services\ReminderDispatchService;
+use App\Services\VehicleSummaries;
 use App\Support\ApiResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -14,7 +18,12 @@ class ClientController extends Controller
 {
     use ChecksVersion;
 
-    public function __construct(private readonly ReminderDispatchService $reminders) {}
+    public function __construct(
+        private readonly ReminderDispatchService $reminders,
+        private readonly DuplicateFinder $duplicates,
+        private readonly CreateOnce $once,
+        private readonly VehicleSummaries $summaries,
+    ) {}
 
     public function index(Request $request)
     {
@@ -43,21 +52,50 @@ class ClientController extends Controller
             'phone' => ['nullable', 'string', 'max:64', 'required_without:email'],
             'notes' => ['nullable', 'string'],
             'service_email_preference' => ['sometimes', 'in:enabled,disabled'],
+            'accept_duplicate' => ['sometimes', 'boolean'],
         ], [
             'email.required_without' => 'Provide at least an email or a phone number.',
             'phone.required_without' => 'Provide at least an email or a phone number.',
         ]);
 
-        $client = Client::query()->create($validated);
+        $accepted = (bool) ($validated['accept_duplicate'] ?? false);
+        unset($validated['accept_duplicate']);
 
-        return ApiResponse::success($client, status: 201);
+        return $this->once->handle(
+            $request,
+            fn () => ($accepted ? null : $this->possibleDuplicate($validated)) ?? Client::query()->create($validated),
+            fn (Client $client) => ApiResponse::success($client, status: 201),
+        );
+    }
+
+    /** @param  array<string, mixed>  $values */
+    private function possibleDuplicate(array $values): ?JsonResponse
+    {
+        $byEmail = $this->duplicates->clientsByEmail($values['email'] ?? null);
+        $byPhone = $this->duplicates->clientsByPhone($values['phone'] ?? null);
+        $matches = $byEmail->merge($byPhone)->values();
+        if ($matches->isEmpty()) {
+            return null;
+        }
+        $what = match (true) {
+            $byPhone->isEmpty() => 'email address',
+            $byEmail->isEmpty() => 'phone number',
+            default => 'email address or phone number',
+        };
+
+        return ApiResponse::possibleDuplicate(
+            $matches->count() === 1 ? "There’s already a client with this {$what}." : "There are already clients with this {$what}.",
+            $matches,
+        );
     }
 
     public function show(Client $client)
     {
         $this->authorize('view', $client);
 
-        return ApiResponse::success($client->load('vehicles'));
+        $vehicles = $client->vehicles()->with('serviceSchedule')->orderBy('plate_normalized')->orderBy('id')->get();
+
+        return ApiResponse::success([...$client->toArray(), 'vehicles' => $this->summaries->present($vehicles)]);
     }
 
     public function update(Request $request, Client $client)

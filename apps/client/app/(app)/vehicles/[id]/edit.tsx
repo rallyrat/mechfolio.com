@@ -56,12 +56,12 @@ export default function EditVehicleScreen() {
   };
 
   const save = async () => {
-    if (!vehicle || !check(checkVehicle(values))) return;
+    if (!vehicle || !check(checkVehicle(values, vehicle))) return;
     setSaving(true);
     try {
-      await updateVehicle(vehicleId, { ...updatePayload(values, vehicle), version: vehicle.version });
+      const { warning } = await updateVehicle(vehicleId, { ...updatePayload(values, vehicle), version: vehicle.version });
       await reloadRecord();
-      toast.success('Vehicle updated.');
+      toast.success(['Vehicle updated.', warning].filter(Boolean).join(' '));
       release(() => (router.canGoBack() ? router.back() : router.replace(`/vehicles/${vehicleId}`)));
     } catch (e) {
       if (e instanceof ApiError && e.isVersionConflict) await conflict();

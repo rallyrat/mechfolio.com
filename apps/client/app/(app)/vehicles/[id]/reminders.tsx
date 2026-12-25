@@ -7,6 +7,7 @@ import type { ReminderDelivery, Vehicle } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { ListGroup } from '@/src/components/ui/List';
+import { ListFooter } from '@/src/components/ui/ListFooter';
 import { ListRow } from '@/src/components/ui/ListRow';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { EmptyState, ErrorState, Notice } from '@/src/components/ui/States';
@@ -14,27 +15,11 @@ import { StatusBadge } from '@/src/components/ui/StatusBadge';
 import { useToast } from '@/src/components/ui/Toast';
 import { EmailsOffNotice } from '@/src/features/records/EmailsOffNotice';
 import { VehicleFrame } from '@/src/features/vehicles/VehicleFrame';
-import { useResource } from '@/src/hooks/useResource';
+import { usePagedList } from '@/src/hooks/usePagedList';
 import { spacing } from '@/src/theme/tokens';
 import { errorMessage } from '@/src/utils/errors';
 import { formatDate } from '@/src/utils/format';
 import { needsAction, reminderTiming } from '@/src/utils/reminders';
-
-const MAX_PAGES = 8;
-
-type VehicleReminders = { items: ReminderDelivery[]; complete: boolean; sending: boolean };
-
-/** The API can’t filter reminders by vehicle, so read the pages and pick this vehicle’s. */
-async function remindersFor(vehicleId: number): Promise<VehicleReminders> {
-  const first = await listReminders();
-  const pages = Math.min(first.last_page, MAX_PAGES);
-  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => listReminders({ page: i + 2 })));
-  return {
-    items: [first, ...rest].flatMap((p) => p.data).filter((r) => r.vehicle_id === vehicleId),
-    complete: first.last_page <= MAX_PAGES,
-    sending: first.sending_enabled,
-  };
-}
 
 function EmailWarning({ vehicle, sending }: { vehicle: Vehicle; sending: boolean }) {
   const c = vehicle.client;
@@ -48,7 +33,13 @@ export default function VehicleRemindersTab() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const vehicleId = Number(id);
   const toast = useToast();
-  const { data, error, retry, reload, refresh } = useResource(() => remindersFor(vehicleId), [vehicleId], 'Reminders didn’t load.');
+  const [sending, setSending] = useState(true);
+  const fetchPage = async (page: number) => {
+    const next = await listReminders({ vehicle_id: vehicleId, page });
+    setSending(next.sending_enabled);
+    return next;
+  };
+  const { items, total, hasMore, loadMore, loadingMore, error, retry, reload, refresh } = usePagedList(fetchPage, [vehicleId], 'Reminders didn’t load.');
   const [busy, setBusy] = useState<'send' | 'dismiss' | null>(null);
   const [dismissing, setDismissing] = useState<ReminderDelivery | null>(null);
 
@@ -99,29 +90,29 @@ export default function VehicleRemindersTab() {
     >
       {(vehicle) => (
         <>
-          <EmailWarning vehicle={vehicle} sending={data?.sending ?? true} />
-          {data ? (
-            data.items.length ? (
-              <ListGroup>
-                {data.items.map((r) => (
-                  <ListRow
-                    key={r.id}
-                    title={`Service due ${formatDate(r.due_on)}`}
-                    subtitle={reminderTiming(r)}
-                    below={
-                      <View style={styles.state}>
-                        <StatusBadge kind="reminder" reminder={r} />
-                        {needsAction(r) ? actions(r) : null}
-                      </View>
-                    }
-                  />
-                ))}
-              </ListGroup>
+          <EmailWarning vehicle={vehicle} sending={sending} />
+          {items ? (
+            items.length ? (
+              <>
+                <ListGroup>
+                  {items.map((r) => (
+                    <ListRow
+                      key={r.id}
+                      title={`Service due ${formatDate(r.due_on)}`}
+                      subtitle={reminderTiming(r)}
+                      below={
+                        <View style={styles.state}>
+                          <StatusBadge kind="reminder" reminder={r} />
+                          {needsAction(r) ? actions(r) : null}
+                        </View>
+                      }
+                    />
+                  ))}
+                </ListGroup>
+                {hasMore ? <ListFooter shown={items.length} total={total} noun={['reminder', 'reminders']} hasMore loading={loadingMore} onMore={loadMore} /> : null}
+              </>
             ) : (
-              <EmptyState
-                title={data.complete ? 'No reminders for this vehicle' : 'No recent reminders for this vehicle'}
-                message="Completing a service job schedules the next one."
-              />
+              <EmptyState title="No reminders for this vehicle" message="Completing a service job schedules the next one." />
             )
           ) : error ? (
             <ErrorState message={error} onRetry={retry} />

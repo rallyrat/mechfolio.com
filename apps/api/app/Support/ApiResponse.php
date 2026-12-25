@@ -33,6 +33,14 @@ final class ApiResponse
         return response()->json($payload, $status);
     }
 
+    /**
+     * Nothing was saved: records like it exist already. The same request with `accept_duplicate` saves it anyway.
+     */
+    public static function possibleDuplicate(string $message, mixed $matches): JsonResponse
+    {
+        return response()->json(['message' => $message, 'code' => 'possible_duplicate', 'matches' => $matches], 422);
+    }
+
     public static function versionConflict(string $message = 'Record was updated by someone else.'): JsonResponse
     {
         return self::error($message, code: 'version_conflict', status: 409);

@@ -2,22 +2,25 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\JobStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\RecentVehicleOpen;
-use App\Models\ServiceSchedule;
 use App\Models\Vehicle;
-use App\Models\WorkJob;
 use App\Services\PlateNormalizer;
+use App\Services\RecordSearch;
+use App\Services\VehicleSummaries;
 use App\Support\ApiResponse;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 
 class SearchController extends Controller
 {
-    public function __construct(private readonly PlateNormalizer $plates) {}
+    private const LIMIT = 15;
+
+    public function __construct(
+        private readonly PlateNormalizer $plates,
+        private readonly RecordSearch $search,
+        private readonly VehicleSummaries $summaries,
+    ) {}
 
     public function __invoke(Request $request)
     {
@@ -38,116 +41,33 @@ class SearchController extends Controller
             return ApiResponse::success([
                 'clients' => [],
                 'vehicles' => [],
-                'recent_vehicles' => $this->presentVehicles($recent),
+                'recent_vehicles' => $this->summaries->present($recent),
             ]);
         }
 
-        $plateNorm = $this->plates->normalize($term);
-
-        $clients = Client::query()
-            ->active()
-            ->where(function ($q) use ($term) {
-                $q->where('first_name', 'ilike', "%{$term}%")
-                    ->orWhere('surname', 'ilike', "%{$term}%")
-                    ->orWhereRaw("concat(first_name, ' ', surname) ilike ?", ["%{$term}%"])
-                    ->orWhere('email', 'ilike', "%{$term}%")
-                    ->orWhere('phone', 'ilike', "%{$term}%");
-            })
-            ->limit(15)
+        // One more than is shown tells whether there are others.
+        $clients = $this->search->clients(Client::query()->active(), $term)
+            ->orderBy('surname')->orderBy('first_name')->orderBy('id')
+            ->limit(self::LIMIT + 1)
             ->get();
 
-        $vehicles = Vehicle::query()
-            ->active()
+        $plate = $this->plates->normalize($term);
+        $vehicles = $this->search->vehicles(Vehicle::query()->active(), $term)
             ->with(['client', 'serviceSchedule'])
-            ->where(function ($q) use ($term, $plateNorm) {
-                $q->where('plate_normalized', 'ilike', "%{$plateNorm}%")
-                    ->orWhere('plate_display', 'ilike', "%{$term}%")
-                    ->orWhere('make', 'ilike', "%{$term}%")
-                    ->orWhere('model', 'ilike', "%{$term}%")
-                    ->orWhere('vin', 'ilike', "%{$term}%");
-            })
-            ->limit(15)
+            // The plate exactly as typed first, then plates that start with it.
+            ->orderByRaw('case when plate_normalized = ? then 0 when starts_with(plate_normalized, ?) then 1 else 2 end', [$plate, $plate])
+            ->orderBy('plate_normalized')->orderBy('id')
+            ->limit(self::LIMIT + 1)
             ->get();
 
         return ApiResponse::success([
-            'clients' => $clients,
-            'vehicles' => $this->presentVehicles($vehicles),
+            'clients' => $clients->take(self::LIMIT)->values(),
+            'clients_has_more' => $clients->count() > self::LIMIT,
+            'vehicles' => $this->summaries->present($vehicles->take(self::LIMIT)->values()),
+            'vehicles_has_more' => $vehicles->count() > self::LIMIT,
             'recent_vehicles' => [],
             'looks_like_plate' => $this->plates->looksLikePlate($term),
             'suggested_plate' => $this->plates->display($term),
         ]);
-    }
-
-    /**
-     * @param  Collection<int, Vehicle>  $vehicles
-     * @return list<array<string, mixed>>
-     */
-    private function presentVehicles(Collection $vehicles): array
-    {
-        if ($vehicles->isEmpty()) {
-            return [];
-        }
-
-        $ids = $vehicles->pluck('id')->all();
-        $openJobs = WorkJob::query()
-            ->whereIn('vehicle_id', $ids)
-            ->whereIn('status', [JobStatus::Draft, JobStatus::InProgress])
-            ->orderByRaw("case when status = 'in_progress' then 0 else 1 end")
-            ->orderByDesc('updated_at')
-            ->get()
-            ->groupBy('vehicle_id');
-
-        return $vehicles->map(function (Vehicle $vehicle) use ($openJobs) {
-            /** @var Collection<int, WorkJob> $jobs */
-            $jobs = $openJobs->get($vehicle->id, collect());
-            $inProgress = $jobs->first(fn (WorkJob $job) => $job->status === JobStatus::InProgress);
-            $payload = $vehicle->toArray();
-            $payload['active_job'] = $inProgress ? [
-                'id' => $inProgress->id,
-                'status' => $inProgress->status->value,
-                'type' => $inProgress->type->value,
-            ] : null;
-            $payload['open_job_count'] = $jobs->count();
-            $payload['has_draft_job'] = $jobs->contains(fn (WorkJob $job) => $job->status === JobStatus::Draft);
-            $payload['next_service_status'] = $this->nextServiceStatus($vehicle->serviceSchedule);
-            $payload['next_service_label'] = $this->nextServiceLabel($vehicle->serviceSchedule, $payload['next_service_status']);
-
-            return $payload;
-        })->values()->all();
-    }
-
-    private function nextServiceStatus(?ServiceSchedule $schedule): string
-    {
-        if ($schedule === null || $schedule->next_due_on === null) {
-            return 'none';
-        }
-
-        $due = Carbon::parse($schedule->next_due_on)->startOfDay();
-        $today = now(config('mechfolio.garage_timezone', 'Europe/Malta'))->startOfDay();
-
-        if ($due->lt($today)) {
-            return 'overdue';
-        }
-        if ($due->lte($today->copy()->addDays(30))) {
-            return 'due_soon';
-        }
-
-        return 'upcoming';
-    }
-
-    private function nextServiceLabel(?ServiceSchedule $schedule, string $status): ?string
-    {
-        if ($schedule === null || $schedule->next_due_on === null) {
-            return null;
-        }
-
-        $date = Carbon::parse($schedule->next_due_on)->format('d/m/Y');
-
-        return match ($status) {
-            'overdue' => "Overdue · due {$date}",
-            'due_soon' => "Due soon · {$date}",
-            'upcoming' => "Next service {$date}",
-            default => null,
-        };
     }
 }

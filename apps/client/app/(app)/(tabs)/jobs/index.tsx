@@ -63,7 +63,7 @@ export default function JobsIndex() {
   return (
     <Screen gap={spacing.lg} refreshing={jobs.refreshing} onRefresh={jobs.refresh}>
       <ScreenHeader inlineAction title="Jobs" actions={<Button label="New job" icon={PlusIcon} onPress={() => router.push('/jobs/new')} />} />
-      <SearchField placeholder="Plate or client name" value={query} onChange={setQuery} />
+      <SearchField placeholder="Plate, client or vehicle" value={query} onChange={setQuery} />
       <FilterTabs label="Job status" options={FILTERS} value={filter} onChange={setFilter} />
       {jobs.items ? (
         jobs.items.length ? (
@@ -79,7 +79,7 @@ export default function JobsIndex() {
             <ListFooter shown={jobs.items.length} total={jobs.total} noun={['job', 'jobs']} hasMore={jobs.hasMore} loading={jobs.loadingMore} onMore={jobs.loadMore} />
           </>
         ) : q ? (
-          <EmptyState title={`No jobs match “${q}”`} message="Search by plate, or by the client’s first name or surname." />
+          <EmptyState title={`No jobs match “${q}”`} message="Search by plate, by the client’s name, or by make and model." />
         ) : (
           <EmptyState
             title={filter === 'all' ? 'No jobs yet' : `No ${label === 'drafts' ? 'draft' : label} jobs`}

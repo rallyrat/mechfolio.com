@@ -10,7 +10,6 @@
 
 ## Current gaps
 
-- **Reminder tabs only count loaded entries.** The app loads 25 reminders at a time and sorts them into tabs itself, so the counts can be too low until "Show more" has loaded the rest.
 - **Photos must be JPEG, PNG or WebP, and documents PDF,** up to 15 MB. HEIC files are refused.
 - **Only service jobs start with a checklist.** Repairs, inspections and other jobs start empty, and tasks can be added by hand. There is one active checklist for all services.
 - **The web app needs the same origin as the API.** In development, use `npm run web`, which includes the proxy.

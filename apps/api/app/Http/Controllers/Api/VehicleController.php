@@ -7,11 +7,15 @@ use App\Http\Controllers\Controller;
 use App\Models\RecentVehicleOpen;
 use App\Models\Vehicle;
 use App\Models\VehicleOwnership;
+use App\Models\WorkJob;
+use App\Services\CreateOnce;
+use App\Services\DuplicateFinder;
 use App\Services\PlateNormalizer;
 use App\Services\ReminderDispatchService;
 use App\Services\VinValidator;
 use App\Support\ApiResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -21,8 +25,10 @@ class VehicleController extends Controller
 
     public function __construct(
         private readonly PlateNormalizer $plates,
-        private readonly VinValidator $vinValidator,
+        private readonly VinValidator $vins,
         private readonly ReminderDispatchService $reminders,
+        private readonly DuplicateFinder $duplicates,
+        private readonly CreateOnce $once,
     ) {}
 
     public function index(Request $request)
@@ -53,27 +59,40 @@ class VehicleController extends Controller
             'odometer_value' => ['sometimes', 'integer', 'min:0'],
             'odometer_unit' => ['sometimes', 'in:km,mi'],
             'notes' => ['nullable', 'string'],
+            'accept_duplicate' => ['sometimes', 'boolean'],
         ]);
 
-        $settings = \App\Models\GarageSettings::current();
-        if ($validated['vin'] ?? null) {
-            $vinOk = $this->vinValidator->isValid($validated['vin']);
-            if (! $vinOk && ! $settings->vin_override_enabled) {
-                return ApiResponse::error('VIN is invalid.', ['vin' => ['Invalid VIN check digit.']], status: 422);
+        $validated['vin'] = $this->vins->normalize($validated['vin'] ?? null);
+        if ($validated['vin'] !== null && ! $this->vins->isValid($validated['vin'])) {
+            return $this->invalidVin();
+        }
+
+        return $this->once->handle(
+            $request,
+            fn () => $this->create($validated),
+            fn (Vehicle $vehicle) => ApiResponse::success($vehicle->load('client'), $this->vinWarning($vehicle->vin), 201),
+        );
+    }
+
+    /** @param  array<string, mixed>  $validated */
+    private function create(array $validated): Vehicle|JsonResponse
+    {
+        $normalized = $this->plates->normalize($validated['plate']);
+        if ($this->activePlateExists($normalized)) {
+            return $this->plateTaken();
+        }
+        if (! ($validated['accept_duplicate'] ?? false)) {
+            $matches = $this->duplicates->vehiclesByVin($validated['vin']);
+            if ($matches->isNotEmpty()) {
+                return ApiResponse::possibleDuplicate(
+                    $matches->count() === 1 ? 'There’s already a vehicle with this VIN.' : 'There are already vehicles with this VIN.',
+                    $matches,
+                );
             }
         }
 
-        $normalized = $this->plates->normalize($validated['plate']);
-        if ($this->activePlateExists($normalized)) {
-            return ApiResponse::error(
-                'A vehicle with this plate already exists.',
-                ['plate' => ['This plate is already in use on an active vehicle.']],
-                status: 422,
-            );
-        }
-
         try {
-            $vehicle = DB::transaction(function () use ($validated, $normalized) {
+            return DB::transaction(function () use ($validated, $normalized) {
                 $vehicle = Vehicle::query()->create([
                     'client_id' => $validated['client_id'],
                     'plate_display' => $this->plates->display($validated['plate']),
@@ -82,7 +101,7 @@ class VehicleController extends Controller
                     'model' => $validated['model'],
                     'body_type' => $validated['body_type'] ?? null,
                     'year' => $validated['year'] ?? null,
-                    'vin' => isset($validated['vin']) ? strtoupper($validated['vin']) : null,
+                    'vin' => $validated['vin'],
                     'odometer_value' => $validated['odometer_value'] ?? 0,
                     'odometer_unit' => $validated['odometer_unit'] ?? 'km',
                     'notes' => $validated['notes'] ?? null,
@@ -97,14 +116,34 @@ class VehicleController extends Controller
                 return $vehicle;
             });
         } catch (UniqueConstraintViolationException) {
-            return ApiResponse::error(
-                'A vehicle with this plate already exists.',
-                ['plate' => ['This plate is already in use on an active vehicle.']],
-                status: 422,
-            );
+            return $this->plateTaken();
         }
+    }
 
-        return ApiResponse::success($vehicle->load('client'), status: 201);
+    private function plateTaken(): JsonResponse
+    {
+        return ApiResponse::error(
+            'A vehicle with this plate already exists.',
+            ['plate' => ['This plate is already in use on an active vehicle.']],
+            status: 422,
+        );
+    }
+
+    private function invalidVin(): JsonResponse
+    {
+        return ApiResponse::error(
+            'This VIN isn’t complete.',
+            ['vin' => ['A VIN has 17 letters and digits, and never the letters I, O or Q.']],
+            status: 422,
+        );
+    }
+
+    /** @return array{vin_warning?: string} */
+    private function vinWarning(?string $vin): array
+    {
+        return $vin !== null && $this->vins->looksMistyped($vin)
+            ? ['vin_warning' => 'Check the VIN: its check digit doesn’t match.']
+            : [];
     }
 
     public function show(Vehicle $vehicle, Request $request)
@@ -117,7 +156,11 @@ class VehicleController extends Controller
             );
         }
 
-        return ApiResponse::success($vehicle->load(['client', 'serviceSchedule', 'workJobs']));
+        $vehicle->load(['client', 'serviceSchedule', 'workJobs.parts']);
+        // Rows show the summary; the job itself has the full notes and parts.
+        $vehicle->workJobs->each(fn (WorkJob $job) => $job->append('summary')->makeHidden(['parts', 'notes']));
+
+        return ApiResponse::success($vehicle);
     }
 
     public function update(Request $request, Vehicle $vehicle)
@@ -143,32 +186,34 @@ class VehicleController extends Controller
         if (isset($validated['plate'])) {
             $normalized = $this->plates->normalize($validated['plate']);
             if ($this->activePlateExists($normalized, $vehicle->id)) {
-                return ApiResponse::error(
-                    'A vehicle with this plate already exists.',
-                    ['plate' => ['This plate is already in use on an active vehicle.']],
-                    status: 422,
-                );
+                return $this->plateTaken();
             }
             $vehicle->plate_display = $this->plates->display($validated['plate']);
             $vehicle->plate_normalized = $normalized;
             unset($validated['plate']);
         }
 
+        if (array_key_exists('vin', $validated)) {
+            $validated['vin'] = $this->vins->normalize($validated['vin']);
+            $changed = $validated['vin'] !== $this->vins->normalize($vehicle->vin);
+            // A VIN saved before this rule must not stand in the way of other changes.
+            if ($changed && $validated['vin'] !== null && ! $this->vins->isValid($validated['vin'])) {
+                return $this->invalidVin();
+            }
+        }
+
         unset($validated['version']);
         $vehicle->fill($validated);
+        $vinWarning = $vehicle->isDirty('vin') ? $this->vinWarning($vehicle->vin) : [];
         $this->bumpVersion($vehicle);
 
         try {
             $vehicle->save();
         } catch (UniqueConstraintViolationException) {
-            return ApiResponse::error(
-                'A vehicle with this plate already exists.',
-                ['plate' => ['This plate is already in use on an active vehicle.']],
-                status: 422,
-            );
+            return $this->plateTaken();
         }
 
-        return ApiResponse::success($vehicle->fresh());
+        return ApiResponse::success($vehicle->fresh(), $vinWarning);
     }
 
     private function activePlateExists(string $normalized, ?int $exceptId = null): bool

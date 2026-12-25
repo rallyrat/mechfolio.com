@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ServiceSchedule extends Model
 {
@@ -33,5 +35,22 @@ class ServiceSchedule extends Model
     public function reminderDeliveries(): HasMany
     {
         return $this->hasMany(ReminderDelivery::class);
+    }
+
+    public function latestReminder(): HasOne
+    {
+        return $this->hasOne(ReminderDelivery::class)->latestOfMany();
+    }
+
+    /** Services the garage can still act on: neither the vehicle nor its owner is archived. */
+    public function scopeCurrent(Builder $query): void
+    {
+        $query->whereNotNull('next_due_on')
+            ->whereHas('vehicle', fn ($v) => $v->active()->whereHas('client', fn ($c) => $c->active()));
+    }
+
+    public function scopeOverdue(Builder $query, string $today): void
+    {
+        $query->current()->whereDate('next_due_on', '<', $today);
     }
 }

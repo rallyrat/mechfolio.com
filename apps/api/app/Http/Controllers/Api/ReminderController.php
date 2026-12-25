@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Enums\ReminderDeliveryStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ReminderDelivery;
+use App\Models\ServiceSchedule;
 use App\Services\AuditService;
 use App\Services\ReminderDispatchService;
+use App\Services\ServiceScheduleService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -16,16 +18,44 @@ class ReminderController extends Controller
     public function __construct(
         private readonly ReminderDispatchService $reminders,
         private readonly AuditService $audit,
+        private readonly ServiceScheduleService $schedules,
     ) {}
 
     public function index(Request $request)
     {
-        $query = ReminderDelivery::query()->with(['client', 'vehicle'])->orderByDesc('scheduled_send_on')->orderByDesc('id');
+        $validated = $request->validate([
+            'bucket' => ['sometimes', 'in:upcoming,needs_attention,closed'],
+            'vehicle_id' => ['sometimes', 'integer'],
+        ]);
+        $bucket = $validated['bucket'] ?? null;
+        $today = $this->schedules->today();
+
+        $query = ReminderDelivery::query()->with(['client', 'vehicle']);
+        if ($bucket !== null) {
+            $query->inBucket($bucket, $today);
+        }
+        if (isset($validated['vehicle_id'])) {
+            $query->where('vehicle_id', $validated['vehicle_id']);
+        }
         if ($request->filled('status')) {
             $query->where('status', $request->input('status'));
         }
+        // Soonest first for what is ahead; newest first for what is done.
+        if ($bucket === 'upcoming' || $bucket === 'needs_attention') {
+            $query->orderBy('due_on')->orderBy('id');
+        } else {
+            $query->orderByDesc('scheduled_send_on')->orderByDesc('id');
+        }
 
-        return ApiResponse::success($query->paginate(25), ['sending_enabled' => ReminderDispatchService::sendingEnabled()]);
+        return ApiResponse::success($query->paginate(25), [
+            'sending_enabled' => ReminderDispatchService::sendingEnabled(),
+            'counts' => [
+                'upcoming' => ReminderDelivery::query()->inBucket('upcoming', $today)->count(),
+                'overdue' => ServiceSchedule::query()->overdue($today)->count(),
+                'needs_attention' => ReminderDelivery::query()->inBucket('needs_attention', $today)->count(),
+                'closed' => ReminderDelivery::query()->inBucket('closed', $today)->count(),
+            ],
+        ]);
     }
 
     public function preview(ReminderDelivery $reminderDelivery)

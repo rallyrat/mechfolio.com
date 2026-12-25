@@ -27,13 +27,16 @@ export class ApiError extends Error {
   status: number;
   errors?: Record<string, string[]>;
   code?: string;
+  /** With `possible_duplicate`: the records that are already there. */
+  matches?: unknown[];
 
-  constructor(message: string, status: number, errors?: Record<string, string[]>, code?: string) {
+  constructor(message: string, status: number, errors?: Record<string, string[]>, code?: string, matches?: unknown[]) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.errors = errors;
     this.code = code;
+    this.matches = matches;
   }
 
   get isVersionConflict(): boolean {
@@ -125,13 +128,15 @@ export type RequestOptions = {
   formData?: FormData;
   signal?: AbortSignal;
   auth?: boolean;
+  /** Lets the server recognise the same create request sent twice. */
+  requestKey?: string;
 };
 
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<ApiEnvelope<T>> {
-  const { method = 'GET', body, formData, signal, auth = true } = options;
+  const { method = 'GET', body, formData, signal, auth = true, requestKey } = options;
 
   if (auth && Platform.OS === 'web') {
     await ensureCsrfCookie();
@@ -140,7 +145,7 @@ export async function apiRequest<T>(
   const send = async () => {
     const init: RequestInit = {
       method,
-      headers: await buildHeaders(body !== undefined && !formData),
+      headers: await buildHeaders(body !== undefined && !formData, requestKey ? { 'Idempotency-Key': requestKey } : undefined),
       signal,
       credentials: Platform.OS === 'web' ? 'include' : 'omit',
     };
@@ -173,6 +178,7 @@ export async function apiRequest<T>(
       response.status,
       errBody.errors,
       errBody.code,
+      errBody.matches,
     );
   }
 

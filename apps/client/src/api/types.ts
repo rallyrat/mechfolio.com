@@ -76,7 +76,12 @@ export type ServiceSchedule = {
 };
 
 /** A vehicle's next service, whether or not the client can be emailed about it. */
-export type ServiceDue = ServiceSchedule & { next_due_on: string; vehicle: Vehicle };
+export type ServiceDue = ServiceSchedule & {
+  next_due_on: string;
+  vehicle: Vehicle;
+  /** What became of the email for this service. */
+  latest_reminder: ReminderDelivery | null;
+};
 
 export type WorkJob = {
   id: number;
@@ -98,6 +103,10 @@ export type WorkJob = {
   client?: Client;
   checklist_items?: JobChecklistItem[];
   parts?: JobPart[];
+  /** In lists: the issue and the parts, or the start of the notes, in one line. */
+  summary?: string | null;
+  /** Why tasks were left open when the job was completed. Only on the job itself. */
+  checklist_acknowledgement?: { reason: string; by: string | null; at: string } | null;
 };
 
 export type ChecklistItemStatus = 'pending' | 'completed' | 'not_applicable';
@@ -128,6 +137,9 @@ export type ReminderDeliveryStatus =
   | 'failed'
   | 'needs_attention'
   | 'cancelled';
+
+/** The tabs on the Reminders page. */
+export type ReminderBucket = 'upcoming' | 'overdue' | 'needs_attention' | 'closed';
 
 export type ReminderDelivery = {
   id: number;
@@ -215,6 +227,9 @@ export type SearchResult = {
   clients: Client[];
   vehicles: Vehicle[];
   recent_vehicles: Vehicle[];
+  /** There are more matches than the ones listed. */
+  clients_has_more?: boolean;
+  vehicles_has_more?: boolean;
   looks_like_plate?: boolean;
   suggested_plate?: string;
 };
@@ -236,4 +251,5 @@ export type ApiErrorBody = {
   message: string;
   errors?: Record<string, string[]>;
   code?: string;
+  matches?: unknown[];
 };

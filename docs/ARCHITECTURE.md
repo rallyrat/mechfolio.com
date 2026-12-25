@@ -58,13 +58,23 @@ Conflict (optimistic lock): HTTP 409 with `code: "version_conflict"`.
 - GarageSettings, ChecklistTemplates (developer-managed)
 - AuditEvent for amendments and sensitive changes
 
+## Search
+
+`RecordSearch` serves the search box, the pickers and the job list. Every word typed must be found, in any order, in the plate, make, model, VIN or names. Accents and apostrophes are ignored, and phone numbers match with or without the country code. This is done inside the query, so there is no search column to keep up to date and no database extension to install.
+
+## Creating records
+
+- Forms send an `Idempotency-Key`. `CreateOnce` keeps it with the new record for a week, so the same request sent twice returns the first record instead of creating a second.
+- An email, phone number or VIN that is saved already gets a 422 with the code `possible_duplicate` and the `matches`. The same request with `accept_duplicate` saves it. Families share phones, so this only warns.
+- A VIN must have 17 valid characters. A check digit that doesn't match is returned as `vin_warning`, and only for regions where makers must use it.
+
 ## Reminder pipeline
 
 1. A completed **service** job sets the next date in `service_schedules`.
 2. `ReminderDispatchService::syncVehicle` keeps one waiting reminder per service, for the current owner and address. It runs when a service is completed or corrected, when a vehicle changes owner, and when a client's email, preference or archive state changes. `mechfolio:sync-reminders` repeats it for every vehicle each night.
 3. Every hour, `mechfolio:dispatch-reminders` corrects and claims the reminders that are due, then sends each one while its row is locked. Two runs can't send the same reminder, and a run that is cut off is picked up by the next.
 4. A failed email is tried again after 1, 6 and 24 hours. After that it stays `failed` until someone sends or dismisses it.
-5. A reminder whose service date has passed is never sent automatically. It becomes `needs_attention`, for a phone call.
+5. A reminder whose service date has passed is never sent automatically. It becomes `needs_attention`, for a phone call. The Overdue tab lists the vehicles themselves, by service date, whatever became of the email.
 6. `accepted` means the mail server took the email. Nothing is called "delivered", because the app gets no delivery receipt.
 
 The link in each reminder that stops further ones is signed and needs no account.
