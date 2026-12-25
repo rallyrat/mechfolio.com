@@ -9,17 +9,19 @@ import { Panel, Section } from '@/src/components/ui/List';
 import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
 import { Notice } from '@/src/components/ui/States';
 import { useToast } from '@/src/components/ui/Toast';
-import { DuplicateNotice, type Duplicates, duplicatesIn } from '@/src/features/records/DuplicateNotice';
+import { DuplicateNotice, type Duplicates, duplicatesIn, OpenTaken, plateTakenIn, type TakenPlate } from '@/src/features/records/DuplicateNotice';
 import { ClientPicker } from '@/src/features/records/RecordPicker';
 import { checkVehicle, createPayload, emptyVehicle, vehicleAlias, VehicleFields } from '@/src/features/vehicles/VehicleFields';
 import { useForm } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useRequestKey } from '@/src/hooks/useRequestKey';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
+import { focusFirstError } from '@/src/utils/focus';
 import { clientDisplayName, vehicleTitle } from '@/src/utils/format';
-import { keepSearchText } from '@/src/utils/searchText';
+import { keepSearchText, searchTextFor } from '@/src/utils/searchText';
 
 export default function NewVehicleScreen() {
+  // `plate` is a key for text kept in memory: what people type into a search stays out of the address.
   const { client_id, plate, then } = useLocalSearchParams<{ client_id?: string; plate?: string; then?: string }>();
   const forJob = then === 'job';
   const router = useRouter();
@@ -28,7 +30,7 @@ export default function NewVehicleScreen() {
   const [client, setClient] = useState<Client | null>(null);
   const [clientError, setClientError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
-  const form = useForm({ ...emptyVehicle, plate: plate ?? '' });
+  const form = useForm({ ...emptyVehicle, plate: searchTextFor(plate)?.trim().toUpperCase() ?? '' });
   const { values, check, fail, error, dirty } = form;
   const { dialog, release } = useUnsavedChanges(dirty);
 
@@ -47,6 +49,7 @@ export default function NewVehicleScreen() {
   // Warned about this VIN already: saving again means it really is a second vehicle.
   const [warned, setWarned] = useState<(Duplicates<Vehicle> & { vin: string }) | null>(null);
   const duplicates = warned?.vin === values.vin ? warned : null;
+  const [taken, setTaken] = useState<TakenPlate | null>(null);
   const requestKey = useRequestKey();
 
   const finish = (vehicle: Vehicle) =>
@@ -59,8 +62,10 @@ export default function NewVehicleScreen() {
   const save = async () => {
     const ok = check(checkVehicle(values));
     setClientError(client ? undefined : 'Choose who owns this vehicle.');
+    if (!client) focusFirstError();
     if (!ok || !client) return;
     setSaving(true);
+    setTaken(null);
     try {
       const payload = { client_id: client.id, ...createPayload(values), ...(duplicates && { accept_duplicate: true }) };
       const { vehicle, warning } = await createVehicle(payload, requestKey(payload));
@@ -69,7 +74,10 @@ export default function NewVehicleScreen() {
     } catch (e) {
       const found = duplicatesIn<Vehicle>(e);
       if (found) setWarned({ ...found, vin: values.vin });
-      else fail(e, 'The vehicle wasn’t saved.', vehicleAlias);
+      else {
+        setTaken(plateTakenIn(e));
+        fail(e, 'The vehicle wasn’t saved.', vehicleAlias);
+      }
     } finally {
       setSaving(false);
     }
@@ -81,7 +89,9 @@ export default function NewVehicleScreen() {
       overlay={dialog}
       notice={
         error || clientError ? (
-          <Notice tone="error">{error ?? clientError}</Notice>
+          <Notice tone="error" action={error && taken ? <OpenTaken vehicle={taken} /> : undefined}>
+            {error ?? clientError}
+          </Notice>
         ) : duplicates ? (
           <DuplicateNotice
             found={duplicates}

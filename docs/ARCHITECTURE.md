@@ -31,6 +31,7 @@ docker-compose.yml  Postgres + Mailpit (optional; local Postgres also supported)
 - Email addresses are stored and looked up in lower case.
 - Every public endpoint has its own named rate limit (`AppServiceProvider`). Failed sign-ins are counted per email and internet address, with a wider limit per address, because a whole garage shares one.
 - After signing in, people return to the page they asked for. Only this app's own pages are accepted (`pageAfterSignIn`).
+- On the web, only requests that change something fetch a CSRF cookie first. The page asks who is signed in while the app is still downloading, and `apiRequest` takes that answer.
 - Deactivation revokes Sanctum tokens and blocks middleware.
 
 ## API response envelope
@@ -75,7 +76,12 @@ Conflict (optimistic lock): HTTP 409 with `code: "version_conflict"`. Editing, a
 
 - Forms send an `Idempotency-Key`. `CreateOnce` keeps it with the new record for a week, so the same request sent twice returns the first record instead of creating a second.
 - An email, phone number or VIN that is saved already gets a 422 with the code `possible_duplicate` and the `matches`. The same request with `accept_duplicate` saves it. Families share phones, so this only warns.
+- A plate that is in use gets a 422 with the code `plate_taken` and the vehicle in `matches`. This can't be overridden.
 - A VIN must have 17 valid characters. A check digit that doesn't match is returned as `vin_warning`, and only for regions where makers must use it.
+
+## Reading a vehicle
+
+`GET /vehicles/{id}` returns every open job, the five latest past jobs, `past_job_count` and the `ownerships`. The full job list and `GET /vehicles/{id}/job-files`, the files kept on the vehicle's jobs, come in pages.
 
 ## Reminder pipeline
 

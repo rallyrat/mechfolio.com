@@ -99,7 +99,7 @@ Measured from the tokens. WCAG AA needs 4.5 for text and 3 for control outlines.
 
 ## Type
 
-**Hanken Grotesk** (400, 500, 600, 700) for everything. **Barlow Semi Condensed** 600 for plates and VINs only. Both are bundled, open-licensed, and cover Maltese and other European letters.
+**Hanken Grotesk** (400, 500, 600, 700) for everything. **Barlow Semi Condensed** 600 for plates and VINs only. Both are open-licensed and cover Maltese and other European letters. Phones get the full files. The web gets small copies made by `scripts/subset-fonts.mjs`, and shows text in a system font until they arrive.
 
 | Variant | Size / line | Weight | Use |
 |---|---|---|---|
@@ -123,7 +123,7 @@ Set text through `<Txt variant>`; `level` makes it a heading for screen readers.
 
 ## Icons
 
-Phosphor only, exported from [icons.ts](apps/client/src/components/ui/icons.ts) so that only the ones in use are bundled. Regular weight; filled for the current destination and for alerts. 16, 20 or 24. An icon without a visible label must have an accessible name. No emoji.
+Phosphor only, from [icons.tsx](apps/client/src/components/ui/icons.tsx). It draws the outlines in `iconPaths.ts`, which holds only the icons in use; `scripts/icon-paths.mjs` adds more. Regular weight; filled for the current destination and for alerts. 16, 20 or 24. An icon without a visible label must have an accessible name. No emoji.
 
 ## Motion
 
@@ -150,23 +150,23 @@ In `src/components/ui`. Look here before writing a new one.
 |---|---|
 | `Screen`, `ScreenHeader` | Page frame, insets, pull to refresh, fixed footer, breadcrumbs |
 | `Section`, `ListGroup`, `Panel`, `DetailList` | The only ways to group content |
-| `ListRow`, `DataTable` | Rows on narrow screens, table from 1024 with the same data. Real links on the web |
+| `ListRow`, `DataTable` | Rows on narrow screens, table from 1024 with the same data. Real links on the web. Row titles are never cut; table cells show two lines, and the rest under the mouse |
 | `Button`, `IconButton`, `TextLink` | Primary, secondary, ghost, danger. One primary per screen |
-| `TextField`, `DateField`, `SearchField`, `ToggleRow`, `SegmentedControl`, `InlineAdd` | Label always visible, `(required)` in words, one line of help or error |
+| `TextField`, `DateField`, `SearchField`, `ToggleRow`, `SegmentedControl`, `InlineAdd` | Label always visible, `(required)` in words, one line of help or error. Tabs and segments are one Tab stop; arrow keys, Home and End move inside |
 | `FormFooter` | Save and Cancel for every form, and at most one other way to save. On phones that takes the place of Cancel, because Back is at the top |
 | `RegPlate`, `StatusBadge`, `Avatar`, `SegmentProgress` | Identity and status |
-| `Dialog`, `ConfirmDialog` | Centred on desktop, bottom sheet on phones. Buttons say what they do: "Deactivate", not "OK" |
+| `Dialog`, `ConfirmDialog` | Centred on desktop, bottom sheet on phones. The title and buttons stay in view and the content scrolls. Buttons say what they do: "Deactivate", not "OK" |
 | `Toast` | Result of an action. Use `Notice` for a message about the content on screen |
 | `EmptyState`, `ErrorState`, `ListSkeleton` | Every list has all three |
 | `CrashScreen` | Last resort when a screen breaks |
 
-Shared behaviour in `src/hooks`: `useForm` (validation on submit, then live), `useUnsavedChanges`, `useResource` and `usePagedList` (loading, retry, refresh on return), `useSearch`, `useRequestKey` (a form sent twice creates one record).
+Shared behaviour in `src/hooks`: `useForm` (validation on submit, then live; moves to the first wrong field), `useUnsavedChanges`, `useResource` and `usePagedList` (loading, retry, refresh on return), `useSearch`, `useRequestKey` (a form sent twice creates one record), `usePageTitle` (names the browser tab after the record on screen).
 
 Domain parts are in `src/features`: `records` (rows, pickers, duplicate warnings, attachments), `jobs`, `vehicles`, `home`.
 
 ### States
 
-Every control has default, hover, pressed, focused, disabled and, where it applies, loading and error. Focus is a 2 px ring with a 2 px gap, or a double border on fields. Disabled buttons turn neutral instead of fading.
+Every control has default, hover, pressed, focused, disabled and, where it applies, loading and error. Focus is a 2 px ring with a 2 px gap, or a double border on fields. Inside lists and tables, which clip their edges, the ring sits inside the row (`edgeToEdge`). Disabled buttons turn neutral instead of fading.
 
 ### Emails
 
@@ -177,7 +177,8 @@ In `apps/api/resources/views/mail`: one layout, with an HTML and a plain-text ve
 Target: WCAG 2.2 AA.
 
 - Everything works from the keyboard, including Space on checkboxes, switches and tabs. Dialogs hold focus, close with Escape and return focus.
-- Names match visible text. Errors are announced and tied to their field.
+- Names match visible text. Errors are announced and tied to their field, and the first one gets the focus.
+- Every page has its own title. Records use their name or plate.
 - No sideways scrolling from 320 px up. Filter tabs scroll within their own row.
 - On the web, `hitSlop` does nothing. Give small targets real padding with a negative margin, as `TextLink` does.
 

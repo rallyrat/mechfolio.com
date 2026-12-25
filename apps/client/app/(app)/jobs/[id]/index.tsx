@@ -66,7 +66,7 @@ export default function JobDetailScreen() {
   }, [savedNotes]);
 
   const readOnly = job?.status === 'completed' || job?.status === 'cancelled';
-  const notesDirty = !!job && !readOnly && notes !== savedNotes;
+  const notesDirty = !!job && !readOnly && notes.trim() !== savedNotes.trim();
   const { dialog } = useUnsavedChanges(notesDirty);
 
   const trail = [{ label: 'Jobs', href: '/jobs' }];
@@ -249,7 +249,7 @@ export default function JobDetailScreen() {
             error={dialogError}
             onClose={() => setCancelling(false)}
             onConfirm={async (reason) => {
-              if (await patchInDialog('cancel', { status: 'cancelled', cancel_reason: reason || null }, 'Job cancelled.')) setCancelling(false);
+              if (await patchInDialog('cancel', { status: 'cancelled', cancel_reason: reason }, 'Job cancelled.')) setCancelling(false);
             }}
           />
         </>
@@ -257,6 +257,7 @@ export default function JobDetailScreen() {
     >
       <ScreenHeader
         title={`${jobTypeLabel(job.type)}, ${formatDate(job.performed_on)}`}
+        pageTitle={[job.vehicle?.plate_display, jobTypeLabel(job.type), formatDate(job.performed_on)].filter(Boolean).join(' ')}
         trail={trail}
         badge={<StatusBadge kind="job" status={job.status} />}
         actions={

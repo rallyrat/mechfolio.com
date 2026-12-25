@@ -16,7 +16,9 @@ import { optional, useForm, wholeNumber } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useRequestKey } from '@/src/hooks/useRequestKey';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
+import { focusFirstError } from '@/src/utils/focus';
 import { clientDisplayName } from '@/src/utils/format';
+import { keepSearchText, looksLikePlate } from '@/src/utils/searchText';
 
 export default function NewJobScreen() {
   const { vehicle_id } = useLocalSearchParams<{ vehicle_id?: string }>();
@@ -44,6 +46,7 @@ export default function NewJobScreen() {
   const save = async (status: 'draft' | 'in_progress') => {
     const ok = check(checkJob(values));
     setVehicleError(vehicle ? undefined : 'Choose the vehicle for this job.');
+    if (!vehicle) focusFirstError();
     if (!ok || !vehicle) return;
     setSaving(status);
     try {
@@ -97,7 +100,9 @@ export default function NewJobScreen() {
             }}
             error={vehicleError}
             // On top of this form, which stays as it is. Saving comes back here with `vehicle_id`.
-            onCreate={(plate) => router.push({ pathname: '/vehicles/new', params: { plate: plate.toUpperCase(), then: 'job' } })}
+            onCreate={(text) =>
+              router.push({ pathname: '/vehicles/new', params: { then: 'job', ...(looksLikePlate(text) && { plate: keepSearchText(text) }) } })
+            }
           />
           {vehicle?.client?.archived_at ? (
             <Notice

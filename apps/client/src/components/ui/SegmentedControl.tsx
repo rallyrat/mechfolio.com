@@ -6,8 +6,8 @@ import { Txt } from '@/src/components/ui/Txt';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { fontFamily, radius, spacing } from '@/src/theme/tokens';
-import { colorTransition, type PressState } from '@/src/theme/web';
-import { spacePress } from '@/src/utils/keys';
+import { colorTransition, edgeToEdge, type PressState } from '@/src/theme/web';
+import { arrowKeys } from '@/src/utils/keys';
 
 type Option<T extends string> = { value: T; label: string };
 
@@ -26,9 +26,10 @@ type Props<T extends string> = {
 export function SegmentedControl<T extends string>({ label, showLabel, hint, options, value, onChange, disabled }: Props<T>) {
   const { colors } = useTheme();
   const { controlHeight } = useResponsive();
+  const keys = arrowKeys(options, value, onChange, disabled);
   const control = (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.track, { backgroundColor: colors.surfaceMuted }]}>
-      {options.map((o) => {
+      {options.map((o, i) => {
         const active = o.value === value;
         return (
           <Pressable
@@ -39,7 +40,7 @@ export function SegmentedControl<T extends string>({ label, showLabel, hint, opt
             aria-checked={active}
             disabled={disabled}
             onPress={() => onChange(o.value)}
-            {...spacePress(() => !disabled && onChange(o.value))}
+            {...keys(i)}
             style={(state) => [
               styles.item,
               { minHeight: controlHeight - 4 },
@@ -82,8 +83,10 @@ type FilterProps<T extends string> = {
 export function FilterTabs<T extends string>({ label, options, value, onChange }: FilterProps<T>) {
   const { colors } = useTheme();
   const { controlHeight } = useResponsive();
+  const keys = arrowKeys(options, value, onChange);
   return (
     <ScrollView
+      {...edgeToEdge}
       horizontal
       showsHorizontalScrollIndicator={false}
       accessibilityRole="tablist"
@@ -91,7 +94,7 @@ export function FilterTabs<T extends string>({ label, options, value, onChange }
       style={[styles.tabsScroll, { borderBottomColor: colors.border }]}
       contentContainerStyle={styles.tabs}
     >
-      {options.map((o) => {
+      {options.map((o, i) => {
         const active = o.value === value;
         return (
           <Pressable
@@ -100,7 +103,7 @@ export function FilterTabs<T extends string>({ label, options, value, onChange }
             accessibilityState={{ selected: active }}
             aria-selected={active}
             onPress={() => onChange(o.value)}
-            {...spacePress(() => onChange(o.value))}
+            {...keys(i)}
             style={(state) => [
               styles.tab,
               {

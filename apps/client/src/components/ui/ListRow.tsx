@@ -51,7 +51,7 @@ export function ListRow({
       {IconCmp ? <IconCmp size={iconSize.lg} color={destructive ? colors.error : colors.mutedText} /> : null}
       {leading ? <View style={styles.centre}>{leading}</View> : null}
       <View style={styles.text}>
-        <Txt variant="label" tone={destructive ? 'error' : 'default'} style={styles.title} numberOfLines={2}>
+        <Txt variant="label" tone={destructive ? 'error' : 'default'} style={styles.title}>
           {title}
         </Txt>
         {subtitle ? (

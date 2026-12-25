@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Concerns\ChecksVersion;
+use App\Enums\JobStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Attachment;
 use App\Models\Client;
 use App\Models\RecentVehicleOpen;
 use App\Models\Vehicle;
@@ -18,14 +20,19 @@ use App\Services\ReminderDispatchService;
 use App\Services\VinValidator;
 use App\Support\ApiResponse;
 use Closure;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class VehicleController extends Controller
 {
     use ChecksVersion;
+
+    /** Past jobs sent with a vehicle. Its page shows five. */
+    private const PAST_JOBS = 5;
 
     /** At least one letter or digit: "-" is not a plate. */
     private const PLATE = 'regex:/[\p{L}\p{N}]/u';
@@ -102,8 +109,8 @@ class VehicleController extends Controller
     private function create(array $validated): Vehicle|JsonResponse
     {
         $normalized = $this->plates->normalize($validated['plate']);
-        if ($this->activePlateExists($normalized)) {
-            return $this->plateTaken();
+        if ($taken = $this->activeVehicleWith($normalized)) {
+            return $this->plateTaken($taken);
         }
         if (! ($validated['accept_duplicate'] ?? false)) {
             $matches = $this->duplicates->vehiclesByVin($validated['vin']);
@@ -140,16 +147,19 @@ class VehicleController extends Controller
                 return $vehicle;
             });
         } catch (UniqueConstraintViolationException) {
-            return $this->plateTaken();
+            return $this->plateTaken($this->activeVehicleWith($normalized));
         }
     }
 
-    private function plateTaken(): JsonResponse
+    /** `matches` holds the vehicle that has the plate, so the form can link to it. */
+    private function plateTaken(?Vehicle $vehicle): JsonResponse
     {
         return ApiResponse::error(
             'A vehicle with this plate already exists.',
             ['plate' => ['This plate is already in use on an active vehicle.']],
+            code: 'plate_taken',
             status: 422,
+            matches: $vehicle ? [$vehicle->only(['id', 'plate_display'])] : [],
         );
     }
 
@@ -180,11 +190,56 @@ class VehicleController extends Controller
             );
         }
 
-        $vehicle->load(['client', 'serviceSchedule', 'workJobs.parts']);
-        // Rows show the summary; the job itself has the full notes and parts.
-        $vehicle->workJobs->each(fn (WorkJob $job) => $job->append('summary')->makeHidden(['parts', 'notes']));
+        $vehicle->load(['client', 'serviceSchedule']);
+        $closed = [JobStatus::Completed, JobStatus::Cancelled];
+        $newestFirst = fn (HasMany $jobs) => $jobs->with('parts')->orderByDesc('performed_on')->orderByDesc('id');
+        // Every open job, but only the latest past ones: a fleet car can have hundreds. The rest is in the job list.
+        $jobs = $newestFirst($vehicle->workJobs()->whereNotIn('status', $closed))->get()
+            ->concat($newestFirst($vehicle->workJobs()->whereIn('status', $closed))->limit(self::PAST_JOBS)->get());
+        // Rows show the summary; the job itself has the full text and parts.
+        $jobs->each(fn (WorkJob $job) => $job->append('summary')->makeHidden(['parts', 'notes', 'reported_issue', 'cancel_reason']));
+        $vehicle->setRelation('workJobs', $jobs);
 
-        return ApiResponse::success($vehicle);
+        return ApiResponse::success([
+            ...$vehicle->toArray(),
+            'past_job_count' => $vehicle->workJobs()->whereIn('status', $closed)->count(),
+            'ownerships' => $this->ownerships($vehicle),
+        ]);
+    }
+
+    /**
+     * Who had the car, the latest first. Names only: contact details stay on the client's own page.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function ownerships(Vehicle $vehicle): Collection
+    {
+        return $vehicle->ownerships()->with('client')->orderByDesc('started_at')->orderByDesc('id')->get()
+            ->map(fn (VehicleOwnership $o) => [
+                'id' => $o->id,
+                'client' => $o->client?->only(['id', 'first_name', 'surname']),
+                'started_at' => $o->started_at,
+                'ended_at' => $o->ended_at,
+            ])
+            ->toBase();
+    }
+
+    /** Files added to any of this vehicle's jobs, the latest first, each with the job it belongs to. */
+    public function jobFiles(Vehicle $vehicle): JsonResponse
+    {
+        $this->authorize('view', $vehicle);
+        $page = Attachment::query()
+            ->whereMorphedTo('attachable', WorkJob::class)
+            ->whereIn('attachable_id', $vehicle->workJobs()->select('id'))
+            ->with('attachable')
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(25);
+        $page->through(fn (Attachment $file) => [
+            ...$file->only(['id', 'attachable_type', 'attachable_id', 'category', 'original_name', 'mime', 'size', 'caption', 'created_at']),
+            'job' => $file->attachable?->only(['id', 'type', 'performed_on']),
+        ]);
+
+        return ApiResponse::success($page);
     }
 
     public function update(Request $request, Vehicle $vehicle)
@@ -208,8 +263,8 @@ class VehicleController extends Controller
 
         if (isset($validated['plate'])) {
             $normalized = $this->plates->normalize($validated['plate']);
-            if ($this->activePlateExists($normalized, $vehicle->id)) {
-                return $this->plateTaken();
+            if ($taken = $this->activeVehicleWith($normalized, $vehicle->id)) {
+                return $this->plateTaken($taken);
             }
             $vehicle->plate_display = $this->plates->display($validated['plate']);
             $vehicle->plate_normalized = $normalized;
@@ -232,20 +287,18 @@ class VehicleController extends Controller
         try {
             $vehicle->save();
         } catch (UniqueConstraintViolationException) {
-            return $this->plateTaken();
+            return $this->plateTaken($this->activeVehicleWith($vehicle->plate_normalized, $vehicle->id));
         }
 
         return ApiResponse::success($vehicle->fresh(), $vinWarning);
     }
 
-    private function activePlateExists(string $normalized, ?int $exceptId = null): bool
+    private function activeVehicleWith(string $normalized, ?int $exceptId = null): ?Vehicle
     {
-        $query = Vehicle::query()->active()->where('plate_normalized', $normalized);
-        if ($exceptId !== null) {
-            $query->where('id', '!=', $exceptId);
-        }
-
-        return $query->exists();
+        return Vehicle::query()->active()
+            ->where('plate_normalized', $normalized)
+            ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))
+            ->first();
     }
 
     public function transfer(Request $request, Vehicle $vehicle)

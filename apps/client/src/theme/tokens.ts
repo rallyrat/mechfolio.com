@@ -2,6 +2,8 @@
  * Mechfolio design tokens. The single source for every visual value in the app.
  * Contrast for each text/background and control/background pair is recorded in DESIGN.md.
  */
+import { Platform } from 'react-native';
+
 export type ColorScheme = 'light' | 'dark';
 
 export type ThemeColors = {
@@ -147,7 +149,7 @@ export const radius = {
   full: 9999,
 } as const;
 
-export const fontFamily = {
+export const fontNames = {
   regular: 'HankenGrotesk_400Regular',
   medium: 'HankenGrotesk_500Medium',
   semibold: 'HankenGrotesk_600SemiBold',
@@ -155,6 +157,18 @@ export const fontFamily = {
   /** Registration plates and VINs only. */
   plate: 'BarlowSemiCondensed_600SemiBold',
 } as const;
+
+/** Browsers draw text before the fonts have loaded, so they need a sensible second choice. */
+const family = (name: string) =>
+  Platform.OS === 'web' ? `${name}, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif` : name;
+
+export const fontFamily = {
+  regular: family(fontNames.regular),
+  medium: family(fontNames.medium),
+  semibold: family(fontNames.semibold),
+  bold: family(fontNames.bold),
+  plate: family(fontNames.plate),
+};
 
 /** Type ramp. Always set size and line height together through <Txt variant>. */
 export const type = {

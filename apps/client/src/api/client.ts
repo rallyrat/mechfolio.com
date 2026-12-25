@@ -27,7 +27,7 @@ export class ApiError extends Error {
   status: number;
   errors?: Record<string, string[]>;
   code?: string;
-  /** With `possible_duplicate`: the records that are already there. */
+  /** With `possible_duplicate` and `plate_taken`: the records that are already there. */
   matches?: unknown[];
 
   constructor(message: string, status: number, errors?: Record<string, string[]>, code?: string, matches?: unknown[]) {
@@ -115,6 +115,16 @@ async function buildHeaders(jsonBody: boolean, extra?: HeadersInit): Promise<Hea
   return headers;
 }
 
+/** The answer to GET /account that the page asked for before the app had loaded (app/+html.tsx). Used once. */
+async function takeEarlyAccount(): Promise<Response | null> {
+  if (typeof window === 'undefined') return null;
+  const page = window as { __account?: Promise<Response | null> };
+  const early = page.__account;
+  page.__account = undefined;
+  const response = (await early) ?? null;
+  return response && (response.ok || response.status === 401) ? response : null;
+}
+
 let onSessionEnded: ((whileLoading: boolean) => void) | null = null;
 
 /** Called when a request shows that the sign-in is no longer valid: while loading data, or while saving. */
@@ -138,7 +148,8 @@ export async function apiRequest<T>(
 ): Promise<ApiEnvelope<T>> {
   const { method = 'GET', body, formData, signal, auth = true, requestKey } = options;
 
-  if (auth && Platform.OS === 'web') {
+  // Reading needs no CSRF token, so opening the app doesn’t wait for one.
+  if (auth && Platform.OS === 'web' && method !== 'GET') {
     await ensureCsrfCookie();
   }
 
@@ -154,7 +165,8 @@ export async function apiRequest<T>(
     return fetch(apiUrl(path), init);
   };
 
-  let response = await send();
+  const early = method === 'GET' && path === '/account' ? await takeEarlyAccount() : null;
+  let response = early ?? (await send());
   // The CSRF cookie outlived its session. Nothing was processed, so one retry with a new one is safe.
   if (response.status === 419 && Platform.OS === 'web') {
     await ensureCsrfCookie(true);

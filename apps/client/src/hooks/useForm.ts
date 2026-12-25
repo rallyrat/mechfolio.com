@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/src/api/client';
 import { errorMessage } from '@/src/utils/errors';
+import { focusFirstError } from '@/src/utils/focus';
 import { fieldErrors } from '@/src/utils/format';
 
 type Errors<T> = Partial<Record<keyof T, string>>;
@@ -19,6 +20,11 @@ export function useForm<T extends Record<string, unknown>>(initial: T) {
   const [saved, setSaved] = useState(initial);
   const [errors, setErrors] = useState<Errors<T>>({});
   const [error, setError] = useState<string | null>(null);
+  // After an answer from the server, React draws the errors later than a timer would run.
+  const [refused, setRefused] = useState(0);
+  useEffect(() => {
+    if (refused) focusFirstError();
+  }, [refused]);
 
   const set = useCallback(
     <K extends keyof T>(key: K) =>
@@ -66,6 +72,7 @@ export function useForm<T extends Record<string, unknown>>(initial: T) {
     const found = Object.values(next).filter(Boolean).length;
     setErrors(next);
     setError(found ? (found === 1 ? 'One field needs your attention.' : `${found} fields need your attention.`) : null);
+    if (found) focusFirstError();
     return found === 0;
   }, []);
 
@@ -75,6 +82,7 @@ export function useForm<T extends Record<string, unknown>>(initial: T) {
       const mapped: Errors<T> = {};
       for (const [k, message] of Object.entries(fieldErrors(e.errors))) mapped[alias[k] ?? (k as keyof T)] = message;
       setErrors(mapped);
+      setRefused((n) => n + 1);
     }
     setError(errorMessage(e, fallback));
   }, []);

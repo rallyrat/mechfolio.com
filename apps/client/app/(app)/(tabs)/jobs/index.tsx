@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { listJobs } from '@/src/api/jobs';
 import type { JobStatus, WorkJob } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
-import { type Column, DataTable } from '@/src/components/ui/DataTable';
+import { CellText, type Column, DataTable } from '@/src/components/ui/DataTable';
 import { PlusIcon } from '@/src/components/ui/icons';
 import { ListFooter } from '@/src/components/ui/ListFooter';
 import { RegPlate } from '@/src/components/ui/RegPlate';
@@ -14,7 +14,6 @@ import { FilterTabs } from '@/src/components/ui/SegmentedControl';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/ui/States';
 import { StatusBadge } from '@/src/components/ui/StatusBadge';
-import { Txt } from '@/src/components/ui/Txt';
 import { JobRow } from '@/src/features/records/rows';
 import { useDebouncedValue } from '@/src/hooks/useDebouncedValue';
 import { usePagedList } from '@/src/hooks/usePagedList';
@@ -37,9 +36,7 @@ const COLUMNS: Column<WorkJob>[] = [
     title: 'Vehicle',
     flex: 1.3,
     render: (j) => (
-      <Txt variant="label" numberOfLines={1}>
-        {j.vehicle ? vehicleName(j.vehicle) : `Job ${j.id}`}
-      </Txt>
+      <CellText strong>{j.vehicle ? vehicleName(j.vehicle) : `Job ${j.id}`}</CellText>
     ),
   },
   { key: 'type', title: 'Type', width: 90, render: (j) => jobTypeLabel(j.type) },

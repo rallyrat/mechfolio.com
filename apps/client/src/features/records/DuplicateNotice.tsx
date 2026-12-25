@@ -15,6 +15,16 @@ export function duplicatesIn<T>(e: unknown): Duplicates<T> | null {
   return e instanceof ApiError && e.code === 'possible_duplicate' ? { message: e.message, matches: (e.matches ?? []) as T[] } : null;
 }
 
+export type TakenPlate = { id: number; plate_display: string };
+
+/** The vehicle that already has this plate, when that is why nothing was saved. */
+export function plateTakenIn(e: unknown): TakenPlate | null {
+  return e instanceof ApiError && e.code === 'plate_taken' ? ((e.matches?.[0] as TakenPlate | undefined) ?? null) : null;
+}
+
+/** Opens on top of the form, which stays as it was. */
+export const OpenTaken = ({ vehicle }: { vehicle: TakenPlate }) => <TextLink label={`Open ${vehicle.plate_display}`} href={`/vehicles/${vehicle.id}`} />;
+
 /** Something like this is saved already. It never blocks: families share phones. */
 export function DuplicateNotice<T extends { id: number }>({
   found,

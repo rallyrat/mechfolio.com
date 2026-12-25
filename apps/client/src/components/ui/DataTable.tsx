@@ -1,12 +1,12 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ListGroup } from '@/src/components/ui/List';
 import { Txt } from '@/src/components/ui/Txt';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { radius, spacing } from '@/src/theme/tokens';
-import { colorTransition, type PressState } from '@/src/theme/web';
+import { colorTransition, edgeToEdge, type PressState } from '@/src/theme/web';
 import { useLinkProps } from '@/src/utils/links';
 
 export type Column<T> = {
@@ -30,6 +30,21 @@ type Props<T> = {
   /** The same record as a list row, used below the desktop breakpoint. */
   renderRow: (item: T) => React.ReactElement;
 };
+
+/** Text in a table. A long name takes a second line; anything longer still shows in full under the mouse. */
+export function CellText({ children, strong }: { children: string; strong?: boolean }) {
+  return (
+    <Txt
+      ref={(el) => {
+        if (Platform.OS === 'web' && el) (el as unknown as HTMLElement).title = children;
+      }}
+      variant={strong ? 'label' : 'secondary'}
+      numberOfLines={2}
+    >
+      {children}
+    </Txt>
+  );
+}
 
 /** A real table on desktop, a touch-sized list everywhere else. Same data, same order. */
 export function DataTable<T>({ label, items, columns, keyOf, href, renderRow }: Props<T>) {
@@ -57,7 +72,7 @@ export function DataTable<T>({ label, items, columns, keyOf, href, renderRow }: 
   ];
 
   return (
-    <View role={tableRole('table')} aria-label={href ? undefined : label} style={[styles.table, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View role={tableRole('table')} aria-label={href ? undefined : label} {...edgeToEdge} style={[styles.table, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <View role={tableRole('row')} style={[styles.head, { borderBottomColor: colors.border }]}>
         {cols.map((c) => (
           <View key={c.key} role={tableRole('columnheader')} style={cell(c)}>
@@ -74,9 +89,7 @@ export function DataTable<T>({ label, items, columns, keyOf, href, renderRow }: 
           return (
             <View key={c.key} role={tableRole('cell')} style={cell(c)}>
               {typeof value === 'string' ? (
-                <Txt variant="secondary" numberOfLines={1}>
-                  {value}
-                </Txt>
+                <CellText>{value}</CellText>
               ) : (
                 value
               )}

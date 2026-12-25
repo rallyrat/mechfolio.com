@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { listReminders, type ReminderCounts } from '@/src/api/reminders';
 import type { Paginated, ReminderBucket, ReminderDelivery, ServiceDue } from '@/src/api/types';
 import { listServicesDue } from '@/src/api/vehicles';
-import { type Column, DataTable } from '@/src/components/ui/DataTable';
+import { CellText, type Column, DataTable } from '@/src/components/ui/DataTable';
 import { ListFooter } from '@/src/components/ui/ListFooter';
 import { RegPlate } from '@/src/components/ui/RegPlate';
 import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
@@ -11,7 +11,6 @@ import { FilterTabs } from '@/src/components/ui/SegmentedControl';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/ui/States';
 import { StatusBadge } from '@/src/components/ui/StatusBadge';
-import { Txt } from '@/src/components/ui/Txt';
 import { EmailsOffNotice } from '@/src/features/records/EmailsOffNotice';
 import { noEmailReason, ReminderRow, ServiceRow } from '@/src/features/records/rows';
 import { usePagedList } from '@/src/hooks/usePagedList';
@@ -33,9 +32,7 @@ const COLUMNS: Column<ReminderDelivery>[] = [
     title: 'Vehicle',
     flex: 1.1,
     render: (r) => (
-      <Txt variant="label" numberOfLines={1}>
-        {r.vehicle ? vehicleName(r.vehicle) : '—'}
-      </Txt>
+      <CellText strong>{r.vehicle ? vehicleName(r.vehicle) : '—'}</CellText>
     ),
   },
   { key: 'client', title: 'Client', flex: 1, wideOnly: true, render: (r) => (r.client ? clientDisplayName(r.client) : '—') },
@@ -55,9 +52,7 @@ const OVERDUE_COLUMNS: Column<ServiceDue>[] = [
     title: 'Vehicle',
     flex: 1,
     render: (s) => (
-      <Txt variant="label" numberOfLines={1}>
-        {vehicleName(s.vehicle)}
-      </Txt>
+      <CellText strong>{vehicleName(s.vehicle)}</CellText>
     ),
   },
   { key: 'client', title: 'Client', flex: 1, render: (s) => (s.vehicle.client ? clientDisplayName(s.vehicle.client) : '—') },

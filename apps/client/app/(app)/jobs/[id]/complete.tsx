@@ -22,6 +22,7 @@ import { useResource } from '@/src/hooks/useResource';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { spacing } from '@/src/theme/tokens';
 import { errorMessage } from '@/src/utils/errors';
+import { focusFirstError } from '@/src/utils/focus';
 import { formatDate, formatDistance, formatQuantity, jobTypeLabel, todayIso } from '@/src/utils/format';
 
 const MIN_REASON = 3;
@@ -85,6 +86,7 @@ export default function CompleteJobScreen() {
     setAsked(true);
     if (reasonError) {
       setError(reasonError);
+      focusFirstError();
       return;
     }
     setSaving(true);

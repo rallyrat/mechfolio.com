@@ -53,6 +53,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('clients/{client}/restore', [ClientController::class, 'restore']);
 
     Route::apiResource('vehicles', VehicleController::class)->except(['destroy']);
+    Route::get('vehicles/{vehicle}/job-files', [VehicleController::class, 'jobFiles']);
     Route::post('vehicles/{vehicle}/transfer', [VehicleController::class, 'transfer']);
 
     Route::apiResource('work-jobs', WorkJobController::class)->except(['destroy']);

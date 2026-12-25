@@ -11,3 +11,9 @@ export function keepSearchText(text: string): string {
 }
 
 export const searchTextFor = (key: string | undefined) => (key ? kept.get(key) : undefined);
+
+/** Text that can be put in the Plate field. Names must not end up there, nor phone numbers. */
+export const looksLikePlate = (text: string) => {
+  const plate = text.toUpperCase().replace(/[\s-]+/g, '');
+  return /^[A-Z0-9]{3,12}$/.test(plate) && /[A-Z]/.test(plate) && /\d/.test(plate);
+};

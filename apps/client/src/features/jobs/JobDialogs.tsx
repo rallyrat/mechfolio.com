@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { WorkJob } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
@@ -11,6 +11,7 @@ import { conflictMessage, useForm } from '@/src/hooks/useForm';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 import { spacing } from '@/src/theme/tokens';
+import { focusFirstError } from '@/src/utils/focus';
 
 const valuesOf = (job: WorkJob): JobValues => ({
   type: job.type,
@@ -35,7 +36,7 @@ export function EditJobDialog({
   onClose: () => void;
   onSave: (values: JobValues) => void;
 }) {
-  const { height, isMobile } = useResponsive();
+  const { isMobile } = useResponsive();
   const form = useForm(valuesOf(job));
   const { reset, merge, check, setError, values, dirty } = form;
   const { dialog, leave } = useUnsavedChanges(visible && dirty);
@@ -61,9 +62,9 @@ export function EditJobDialog({
   const cancel = <Button key="cancel" label="Cancel" variant="secondary" onPress={close} block={isMobile} />;
   return (
     <Dialog visible={visible} title="Job details" onClose={close} footer={isMobile ? [save, cancel] : [cancel, save]}>
-      <ScrollView style={{ maxHeight: height * 0.55 }} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="handled">
+      <View style={styles.fields}>
         <JobFields form={form} unit={job.mileage_unit ?? job.vehicle?.odometer_unit ?? 'km'} lastReading={job.vehicle?.odometer_value} />
-      </ScrollView>
+      </View>
       {notice ? <Notice tone="error">{notice}</Notice> : null}
       {dialog}
     </Dialog>
@@ -84,6 +85,15 @@ export function CancelJobDialog({
   onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState('');
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (visible) setAsked(false);
+  }, [visible]);
+  const confirm = () => {
+    setAsked(true);
+    if (reason.trim()) onConfirm(reason.trim());
+    else focusFirstError();
+  };
   return (
     <ConfirmDialog
       visible={visible}
@@ -94,15 +104,21 @@ export function CancelJobDialog({
       destructive
       loading={busy}
       onCancel={onClose}
-      onConfirm={() => onConfirm(reason.trim())}
+      onConfirm={confirm}
     >
-      <TextField label="Reason" value={reason} onChangeText={setReason} placeholder="Client didn’t bring the car" />
+      <TextField
+        label="Reason"
+        required
+        value={reason}
+        onChangeText={setReason}
+        placeholder="Client didn’t bring the car"
+        error={asked && !reason.trim() ? 'Say why, for whoever reads the history later.' : undefined}
+      />
       {error ? <Notice tone="error">{error}</Notice> : null}
     </ConfirmDialog>
   );
 }
 
 const styles = StyleSheet.create({
-  // Room for focus rings, which a scroll area would otherwise clip.
-  fields: { gap: spacing.lg, padding: 2 },
+  fields: { gap: spacing.lg },
 });

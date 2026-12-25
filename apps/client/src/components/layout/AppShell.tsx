@@ -24,6 +24,7 @@ import {
   WrenchIcon,
 } from '@/src/components/ui/icons';
 import { Txt } from '@/src/components/ui/Txt';
+import { useNamedPage } from '@/src/hooks/usePageTitle';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useSignOut } from '@/src/hooks/useSignOut';
 import { useTheme } from '@/src/theme/ThemeProvider';
@@ -214,11 +215,12 @@ export function AppShell() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
+  const named = useNamedPage(pathname);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <SeoHead
-        title={titleForPath(pathname)}
+        title={named ?? titleForPath(pathname)}
         description="Staff-only Mechfolio garage workspace."
         path={pathname || '/search'}
         noIndex

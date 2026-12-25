@@ -12,10 +12,11 @@ import { ErrorState } from '@/src/components/ui/States';
 import { TextLink } from '@/src/components/ui/TextLink';
 import { Txt } from '@/src/components/ui/Txt';
 import { useVehicle } from '@/src/features/vehicles/VehicleContext';
+import { usePageTitle } from '@/src/hooks/usePageTitle';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { fontFamily, spacing } from '@/src/theme/tokens';
-import { colorTransition, type PressState } from '@/src/theme/web';
+import { colorTransition, edgeToEdge, type PressState } from '@/src/theme/web';
 import { clientDisplayName, formatDistance, vehicleName } from '@/src/utils/format';
 import { useLinkProps } from '@/src/utils/links';
 
@@ -40,6 +41,7 @@ function Tabs({ id, tab, pane }: { id: number; tab: VehicleTab; pane?: boolean }
   const link = useLinkProps();
   return (
     <ScrollView
+      {...edgeToEdge}
       horizontal
       showsHorizontalScrollIndicator={false}
       role="navigation"
@@ -96,6 +98,7 @@ export function VehicleFrame({
   const router = useRouter();
   const { isMobile } = useResponsive();
   const { id, data: vehicle, loading, error, retry, refresh, refreshing } = useVehicle();
+  usePageTitle(vehicle ? [vehicle.plate_display, tab !== 'overview' && tab].filter(Boolean).join(' ') : undefined);
   const trail = [{ label: 'Vehicles', href: '/vehicles' }];
   const crumbs = pane ? null : <Breadcrumbs trail={trail} current={vehicle?.plate_display} />;
 

@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { Paginated, ServiceDue, Vehicle } from './types';
+import type { JobFile, Paginated, ServiceDue, Vehicle } from './types';
 
 export async function listVehicles(params?: {
   client_id?: number;
@@ -28,6 +28,12 @@ export async function listServicesDue(params?: { overdue?: boolean; page?: numbe
 
 export async function getVehicle(id: number): Promise<Vehicle> {
   const { data } = await apiRequest<Vehicle>(`/vehicles/${id}`);
+  return data;
+}
+
+/** Files on the vehicle’s jobs, the latest first. */
+export async function listJobFiles(vehicleId: number, page: number) {
+  const { data } = await apiRequest<Paginated<JobFile>>(`/vehicles/${vehicleId}/job-files?page=${page}`);
   return data;
 }
 

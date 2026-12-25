@@ -56,13 +56,24 @@ export type Vehicle = {
   version: number;
   client?: Client;
   service_schedule?: ServiceSchedule | null;
+  /** Every open job, and only the latest past ones. */
   work_jobs?: WorkJob[];
+  past_job_count?: number;
+  /** The latest first. Only on the vehicle itself. */
+  ownerships?: Ownership[];
   /** Present on search / recent payloads */
   active_job?: VehicleActiveJob | null;
   open_job_count?: number;
   has_draft_job?: boolean;
   next_service_status?: NextServiceStatus;
   next_service_label?: string | null;
+};
+
+export type Ownership = {
+  id: number;
+  client: Pick<Client, 'id' | 'first_name' | 'surname'> | null;
+  started_at: string;
+  ended_at: string | null;
 };
 
 export type ServiceSchedule = {
@@ -179,6 +190,9 @@ export type Attachment = {
   caption: string | null;
   created_at: string;
 };
+
+/** A file on one of a vehicle’s jobs. */
+export type JobFile = Attachment & { job: Pick<WorkJob, 'id' | 'type' | 'performed_on'> | null };
 
 export type GarageSettings = {
   id: number;

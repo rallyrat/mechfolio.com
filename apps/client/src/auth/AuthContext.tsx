@@ -58,14 +58,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
     try {
-      if (isNativeAuth()) {
-        const token = await getStoredToken();
-        if (!token) {
-          setUser(null);
-          return null;
-        }
-      } else {
-        await ensureCsrfCookie();
+      if (isNativeAuth() && !(await getStoredToken())) {
+        setUser(null);
+        return null;
       }
       const account = await getAccount();
       if (!account.is_active) {

@@ -4,17 +4,16 @@ import React, { useState } from 'react';
 import { listClients } from '@/src/api/clients';
 import type { Client } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
-import { type Column, DataTable } from '@/src/components/ui/DataTable';
+import { CellText, type Column, DataTable } from '@/src/components/ui/DataTable';
 import { PlusIcon, UsersIcon } from '@/src/components/ui/icons';
 import { FilterTabs } from '@/src/components/ui/SegmentedControl';
-import { Txt } from '@/src/components/ui/Txt';
 import { DirectoryScreen } from '@/src/features/records/DirectoryScreen';
 import { ClientRow } from '@/src/features/records/rows';
 import { usePagedList } from '@/src/hooks/usePagedList';
 import { clientDisplayName } from '@/src/utils/format';
 
 const COLUMNS: Column<Client>[] = [
-  { key: 'name', title: 'Name', flex: 1.2, render: (c) => <Txt variant="label" numberOfLines={1}>{clientDisplayName(c)}</Txt> },
+  { key: 'name', title: 'Name', flex: 1.2, render: (c) => <CellText strong>{clientDisplayName(c)}</CellText> },
   { key: 'phone', title: 'Phone', width: 160, render: (c) => c.phone ?? '—' },
   { key: 'email', title: 'Email', flex: 1.4, render: (c) => c.email ?? '—' },
   {

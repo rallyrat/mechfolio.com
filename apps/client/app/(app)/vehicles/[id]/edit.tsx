@@ -9,6 +9,7 @@ import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { ErrorState, Notice } from '@/src/components/ui/States';
 import { useToast } from '@/src/components/ui/Toast';
+import { OpenTaken, plateTakenIn, type TakenPlate } from '@/src/features/records/DuplicateNotice';
 import { useVehicle } from '@/src/features/vehicles/VehicleContext';
 import { checkVehicle, emptyVehicle, updatePayload, vehicleAlias, VehicleFields, vehicleValues } from '@/src/features/vehicles/VehicleFields';
 import { conflictMessage, useForm } from '@/src/hooks/useForm';
@@ -26,6 +27,7 @@ export default function EditVehicleScreen() {
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [taken, setTaken] = useState<TakenPlate | null>(null);
   const form = useForm(emptyVehicle);
   const { values, reset, merge, check, fail, error, setError, dirty } = form;
   const { dialog, release } = useUnsavedChanges(dirty);
@@ -58,6 +60,7 @@ export default function EditVehicleScreen() {
   const save = async () => {
     if (!vehicle || !check(checkVehicle(values, vehicle))) return;
     setSaving(true);
+    setTaken(null);
     try {
       const { warning } = await updateVehicle(vehicleId, { ...updatePayload(values, vehicle), version: vehicle.version });
       await reloadRecord();
@@ -65,7 +68,10 @@ export default function EditVehicleScreen() {
       release(() => (router.canGoBack() ? router.back() : router.replace(`/vehicles/${vehicleId}`)));
     } catch (e) {
       if (e instanceof ApiError && e.isVersionConflict) await conflict();
-      else fail(e, 'The changes weren’t saved.', vehicleAlias);
+      else {
+        setTaken(plateTakenIn(e));
+        fail(e, 'The changes weren’t saved.', vehicleAlias);
+      }
     } finally {
       setSaving(false);
     }
@@ -76,7 +82,7 @@ export default function EditVehicleScreen() {
     <Screen
       width="form"
       overlay={dialog}
-      notice={error ? <Notice tone="error">{error}</Notice> : undefined}
+      notice={error ? <Notice tone="error" action={taken ? <OpenTaken vehicle={taken} /> : undefined}>{error}</Notice> : undefined}
       footer={vehicle ? <FormFooter label="Save changes" onSave={save} onCancel={goBack} saving={saving} disabled={!dirty} /> : undefined}
     >
       <ScreenHeader

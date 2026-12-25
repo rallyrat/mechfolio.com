@@ -199,7 +199,7 @@ function NoMatches({ query, result }: { query: string; result: SearchResult }) {
             <Button
               label={`Add vehicle ${plate}`}
               icon={PlusIcon}
-              onPress={() => router.push({ pathname: '/vehicles/new', params: { plate } })}
+              onPress={() => router.push({ pathname: '/vehicles/new', params: { plate: keepSearchText(plate) } })}
             />
             {addClient}
           </>

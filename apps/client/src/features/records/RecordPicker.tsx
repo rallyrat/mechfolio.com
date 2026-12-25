@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import type { Client, SearchResult, Vehicle } from '@/src/api/types';
@@ -11,6 +11,7 @@ import { ClientRow, VehicleRow } from '@/src/features/records/rows';
 import { useSearch } from '@/src/hooks/useSearch';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { radius, spacing } from '@/src/theme/tokens';
+import { edgeToEdge } from '@/src/theme/web';
 
 const LIMIT = 6;
 
@@ -37,6 +38,7 @@ type PickerProps<T> = {
 function RecordPicker<T>(p: PickerProps<T>) {
   const { colors } = useTheme();
   const [query, setQuery] = useState('');
+  const messageId = `picker-message-${useId()}`;
   const { result, pending, error, reload, q } = useSearch(query);
 
   if (p.value) {
@@ -53,8 +55,8 @@ function RecordPicker<T>(p: PickerProps<T>) {
   const items = result ? p.itemsOf(result) : [];
   const typed = query.trim().length > 0;
   return (
-    <Field label={p.label} error={p.error} required={p.required}>
-      <SearchField placeholder={p.placeholder} value={query} onChange={setQuery} />
+    <Field label={p.label} error={p.error} required={p.required} messageId={messageId}>
+      <SearchField placeholder={p.placeholder} value={query} onChange={setQuery} invalid={!!p.error} messageId={p.error ? messageId : undefined} />
       {error ? (
         <View style={styles.none}>
           <Txt variant="secondary" tone="error" style={styles.fill}>
@@ -64,7 +66,7 @@ function RecordPicker<T>(p: PickerProps<T>) {
         </View>
       ) : items.length ? (
         <>
-          <View style={styles.results}>
+          <View style={styles.results} {...edgeToEdge}>
             {items.slice(0, LIMIT).map((it, i) => (
               <View key={p.keyOf(it)} style={i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }}>
                 {p.renderRow(it, { onPress: () => p.onChange(it) })}

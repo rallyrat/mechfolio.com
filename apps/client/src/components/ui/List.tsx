@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Txt } from '@/src/components/ui/Txt';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { radius, spacing } from '@/src/theme/tokens';
+import { edgeToEdge } from '@/src/theme/web';
 
 /** A titled block. The title sits outside the surface so sections read as one page, not as cards. */
 export function Section({
@@ -35,7 +36,7 @@ export function ListGroup({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
   const rows = React.Children.toArray(children);
   return (
-    <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View {...edgeToEdge} style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       {rows.map((row, i) => (
         <View
           key={(row as { key?: React.Key }).key ?? i}

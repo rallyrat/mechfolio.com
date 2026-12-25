@@ -21,6 +21,7 @@ final class ApiResponse
         array $errors = [],
         ?string $code = null,
         int $status = 400,
+        mixed $matches = [],
     ): JsonResponse {
         $payload = ['message' => $message];
         if ($errors !== []) {
@@ -28,6 +29,9 @@ final class ApiResponse
         }
         if ($code !== null) {
             $payload['code'] = $code;
+        }
+        if ($matches !== []) {
+            $payload['matches'] = $matches;
         }
 
         return response()->json($payload, $status);
