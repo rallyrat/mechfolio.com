@@ -12,7 +12,8 @@ class ChecklistTemplateSeeder extends Seeder
     {
         $template = ChecklistTemplate::query()->firstOrCreate(
             ['name' => 'Standard Service'],
-            ['is_active' => true],
+            // Seeding again must not take over from a list the garage chose.
+            ['is_active' => ChecklistTemplate::inUse() === null],
         );
 
         $labels = [

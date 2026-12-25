@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Concerns\ChecksVersion;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
+use App\Models\User;
+use App\Services\AuditService;
 use App\Services\CreateOnce;
 use App\Services\DuplicateFinder;
 use App\Services\ReminderDispatchService;
@@ -23,13 +25,16 @@ class ClientController extends Controller
         private readonly DuplicateFinder $duplicates,
         private readonly CreateOnce $once,
         private readonly VehicleSummaries $summaries,
+        private readonly AuditService $audit,
     ) {}
 
     public function index(Request $request)
     {
         $this->authorize('viewAny', Client::class);
         $query = Client::query()->orderBy('surname')->orderBy('first_name')->orderBy('id');
-        if (! $request->boolean('include_archived')) {
+        if ($request->boolean('archived')) {
+            $query->whereNotNull('archived_at');
+        } elseif (! $request->boolean('include_archived')) {
             $query->active();
         }
 
@@ -48,7 +53,7 @@ class ClientController extends Controller
             'first_name' => ['required', 'string', 'max:255'],
             'surname' => ['required', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
-            'email' => ['nullable', 'email', 'required_without:phone'],
+            'email' => ['nullable', 'email', 'max:255', 'required_without:phone'],
             'phone' => ['nullable', 'string', 'max:64', 'required_without:email'],
             'notes' => ['nullable', 'string'],
             'service_email_preference' => ['sometimes', 'in:enabled,disabled'],
@@ -101,7 +106,7 @@ class ClientController extends Controller
     public function update(Request $request, Client $client)
     {
         $this->authorize('update', $client);
-        if ($response = $this->assertVersion($client, $request->integer('version') ?: null)) {
+        if ($response = $this->assertVersion($client, $request)) {
             return $response;
         }
 
@@ -120,14 +125,12 @@ class ClientController extends Controller
             'first_name' => ['sometimes', 'string', 'max:255'],
             'surname' => ['sometimes', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
-            'email' => ['nullable', 'email'],
+            'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:64'],
             'notes' => ['nullable', 'string'],
             'service_email_preference' => ['sometimes', 'in:enabled,disabled'],
-            'version' => ['required', 'integer'],
         ]);
 
-        unset($validated['version']);
         $email = array_key_exists('email', $validated) ? $validated['email'] : $client->email;
         $phone = array_key_exists('phone', $validated) ? $validated['phone'] : $client->phone;
         if (blank($email) && blank($phone)) {
@@ -154,14 +157,32 @@ class ClientController extends Controller
     public function archive(Client $client, Request $request)
     {
         $this->authorize('archive', $client);
-        if ($response = $this->assertVersion($client, $request->integer('version') ?: null)) {
+        if ($response = $this->assertVersion($client, $request)) {
             return $response;
         }
-        $client->archived_at = now();
+
+        return $this->setArchived($client, $request->user(), true);
+    }
+
+    public function restore(Client $client, Request $request)
+    {
+        $this->authorize('restore', $client);
+        if ($response = $this->assertVersion($client, $request)) {
+            return $response;
+        }
+
+        return $this->setArchived($client, $request->user(), false);
+    }
+
+    /** Archiving cancels the client's waiting reminders; restoring queues the ones that are still ahead. */
+    private function setArchived(Client $client, User $actor, bool $archived): JsonResponse
+    {
+        $client->archived_at = $archived ? now() : null;
         $this->bumpVersion($client);
-        DB::transaction(function () use ($client) {
+        DB::transaction(function () use ($client, $actor, $archived) {
             $client->save();
             $this->reminders->syncClient($client);
+            $this->audit->record($actor, $archived ? 'client.archived' : 'client.restored', $client);
         });
 
         return ApiResponse::success($client->fresh());

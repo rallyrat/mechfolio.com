@@ -11,7 +11,7 @@ import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { ErrorState, Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
 import { useToast } from '@/src/components/ui/Toast';
-import { NOT_WHOLE, useForm, wholeNumber } from '@/src/hooks/useForm';
+import { checkReading, useForm, wholeNumber } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useResource } from '@/src/hooks/useResource';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
@@ -48,7 +48,7 @@ export default function AmendJobScreen() {
     const mileage = wholeNumber(values.mileage);
     const ok = check({
       reason: values.reason.trim().length < 3 ? 'Say what is being corrected and why.' : undefined,
-      mileage: Number.isNaN(mileage) ? NOT_WHOLE : undefined,
+      mileage: checkReading(values.mileage),
       performed_on: values.performed_on > todayIso() ? 'Enter the date the work was done. This one is in the future.' : undefined,
     });
     if (!ok) return;

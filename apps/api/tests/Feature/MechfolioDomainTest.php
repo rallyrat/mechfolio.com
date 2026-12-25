@@ -78,7 +78,7 @@ class MechfolioDomainTest extends TestCase
     {
         $developer = $this->developer();
         $service = app(InvitationService::class);
-        $first = $service->create($developer, 'invite@example.com', 'Invitee');
+        $first = $service->invite($developer, 'invite@example.com', 'Invitee');
         $second = $service->resend($first['invitation'], $developer);
 
         $this->getJson('/api/invitations/'.$first['token'])->assertNotFound();

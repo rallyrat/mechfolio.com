@@ -9,7 +9,7 @@ Paths and names below are examples. Use the ones from your own installation.
 | Scheduler | cron: `* * * * * cd /path/to/apps/api && php artisan schedule:run` | Sends due reminders every hour and checks all waiting ones each night |
 | Queue worker | `php artisan queue:work database --tries=3` | Ready for queued jobs. Nothing is queued yet |
 
-Invitations and password resets are sent during the request. Reminders are sent by the scheduled command `mechfolio:dispatch-reminders`, and only when `REMINDERS_SEND_ENABLED=true`.
+Invitations and password resets are sent during the request. If the mail server fails, the invitation is listed as "Not sent" and can be sent again. Reminders are sent by the scheduled command `mechfolio:dispatch-reminders`, and only when `REMINDERS_SEND_ENABLED=true`.
 
 Before switching reminders on, run `php artisan mechfolio:sync-reminders`, which sends nothing, and look through the Reminders screen. Every reminder that is due and whose service date is still ahead goes out in the next hourly runs, 50 at a time.
 
@@ -55,4 +55,4 @@ Store builds with EAS are not set up yet. For the web build, see [Deployment](DE
 - There is no public registration.
 - Deactivating a user revokes their access tokens and blocks their next request.
 - Downloads need a signed-in user. Files are stored under random names on a private disk.
-- Sign-in, password reset and invitation endpoints are rate limited.
+- Sign-in, password reset and invitation endpoints are rate limited, each with its own counter. After ten wrong passwords a person waits up to a minute; colleagues can still sign in.

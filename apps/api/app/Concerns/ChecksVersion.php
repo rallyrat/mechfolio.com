@@ -5,20 +5,16 @@ namespace App\Concerns;
 use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 trait ChecksVersion
 {
-    protected function assertVersion(Model $model, ?int $expectedVersion): JsonResponse|null
+    /** Every change says which version it was made on, so nobody overwrites work they have not seen. */
+    protected function assertVersion(Model $model, Request $request): ?JsonResponse
     {
-        if ($expectedVersion === null) {
-            return null;
-        }
+        $request->validate(['version' => ['required', 'integer']]);
 
-        if ((int) $model->version !== $expectedVersion) {
-            return ApiResponse::versionConflict();
-        }
-
-        return null;
+        return $request->integer('version') === (int) $model->version ? null : ApiResponse::versionConflict();
     }
 
     protected function bumpVersion(Model $model): void

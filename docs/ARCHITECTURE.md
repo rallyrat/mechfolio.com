@@ -27,7 +27,10 @@ docker-compose.yml  Postgres + Mailpit (optional; local Postgres also supported)
 
 - Roles: `developer`, `user` (enum on users; never accepted from client on create/update of self).
 - No public registration. First developer via `php artisan mechfolio:create-developer`.
-- Invitations create `user` role only; token stored as hash; single-use; resend invalidates prior.
+- Invitations create `user` role only; token stored as hash; single-use; resend invalidates prior. `sent_at` stays empty when the email failed, and the invitation can be sent again.
+- Email addresses are stored and looked up in lower case.
+- Every public endpoint has its own named rate limit (`AppServiceProvider`). Failed sign-ins are counted per email and internet address, with a wider limit per address, because a whole garage shares one.
+- After signing in, people return to the page they asked for. Only this app's own pages are accepted (`pageAfterSignIn`).
 - Deactivation revokes Sanctum tokens and blocks middleware.
 
 ## API response envelope
@@ -48,15 +51,21 @@ Error:
 }
 ```
 
-Conflict (optimistic lock): HTTP 409 with `code: "version_conflict"`.
+Conflict (optimistic lock): HTTP 409 with `code: "version_conflict"`. Editing, archiving, restoring and transferring all need the record's `version`.
 
 ## Domain aggregates
 
 - Client → Vehicles (current) + OwnershipHistory
 - Vehicle → Jobs, Attachments, ServiceSchedule, ReminderDeliveries
 - Job → ChecklistItemSnapshots, Parts, Work Photos; client_id frozen at work time
-- GarageSettings, ChecklistTemplates (developer-managed)
-- AuditEvent for amendments and sensitive changes
+- GarageSettings, ChecklistTemplates (developer-managed). Exactly one checklist is in use, which a unique index guards; a new one takes over when it is saved. Jobs already started keep their tasks.
+- AuditEvent for amendments and sensitive changes: corrected mileage, ownership transfers, clients archived and restored
+
+## Rules
+
+- A completed job is changed only by amending it, and a cancelled job not at all. Every direct change goes through `WorkJobController::changeOpenJob`, which holds the same lock as completing.
+- Anyone can archive a client; only a `developer` can restore one. An archived client gets no reminders, vehicles or jobs.
+- Mileage is compared as distance, so miles and kilometres can be mixed. A vehicle keeps its own unit.
 
 ## Search
 

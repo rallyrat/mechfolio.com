@@ -15,9 +15,10 @@ class ChecklistTemplateController extends Controller
     {
         $this->authorize('viewAny', ChecklistTemplate::class);
 
-        return ApiResponse::success(ChecklistTemplate::query()->with('items')->get());
+        return ApiResponse::success(ChecklistTemplate::query()->with('items')->orderByDesc('is_active')->orderByDesc('id')->get());
     }
 
+    /** A new list is put in use at once: that is what it is made for. */
     public function store(Request $request)
     {
         $this->authorize('create', ChecklistTemplate::class);
@@ -31,7 +32,7 @@ class ChecklistTemplateController extends Controller
         $template = DB::transaction(function () use ($validated) {
             $template = ChecklistTemplate::query()->create([
                 'name' => $validated['name'],
-                'is_active' => true,
+                'is_active' => false,
             ]);
             foreach ($validated['items'] as $index => $item) {
                 ChecklistTemplateItem::query()->create([
@@ -41,6 +42,8 @@ class ChecklistTemplateController extends Controller
                     'is_required' => $item['is_required'] ?? true,
                 ]);
             }
+
+            $template->putInUse();
 
             return $template->load('items');
         });
@@ -56,25 +59,15 @@ class ChecklistTemplateController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        $deactivating = array_key_exists('is_active', $validated)
-            && $validated['is_active'] === false
-            && $checklistTemplate->is_active;
-        if ($deactivating) {
-            $otherActive = ChecklistTemplate::query()
-                ->where('is_active', true)
-                ->whereKeyNot($checklistTemplate->id)
-                ->exists();
-            if (! $otherActive) {
-                return ApiResponse::error(
-                    'Keep at least one active checklist template so new service jobs receive checklist items.',
-                    status: 422,
-                );
-            }
+        if (($validated['is_active'] ?? null) === false && $checklistTemplate->is_active) {
+            return ApiResponse::error('One checklist is always in use. Choose another one instead.', status: 422);
         }
 
+        $putInUse = (bool) ($validated['is_active'] ?? false);
+        unset($validated['is_active']);
         $checklistTemplate->fill($validated);
         $checklistTemplate->version = (int) $checklistTemplate->version + 1;
-        $checklistTemplate->save();
+        $putInUse ? $checklistTemplate->putInUse() : $checklistTemplate->save();
 
         return ApiResponse::success($checklistTemplate->fresh('items'));
     }

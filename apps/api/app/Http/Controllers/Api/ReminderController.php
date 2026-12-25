@@ -26,6 +26,7 @@ class ReminderController extends Controller
         $validated = $request->validate([
             'bucket' => ['sometimes', 'in:upcoming,needs_attention,closed'],
             'vehicle_id' => ['sometimes', 'integer'],
+            'status' => ['nullable', 'string', 'max:32'],
         ]);
         $bucket = $validated['bucket'] ?? null;
         $today = $this->schedules->today();

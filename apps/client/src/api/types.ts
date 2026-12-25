@@ -218,6 +218,8 @@ export type Invitation = {
   email: string;
   name: string;
   expires_at: string;
+  /** Empty when the email didn’t go out. */
+  sent_at: string | null;
   accepted_at: string | null;
   revoked_at: string | null;
   created_at: string;

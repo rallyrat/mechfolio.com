@@ -80,8 +80,9 @@ export async function createInvitation(payload: {
   return data.invitation;
 }
 
-export async function resendInvitation(id: number): Promise<void> {
-  await apiRequest(`/invitations/${id}/resend`, { method: 'POST' });
+export async function resendInvitation(id: number): Promise<Invitation> {
+  const { data } = await apiRequest<{ invitation: Invitation }>(`/invitations/${id}/resend`, { method: 'POST' });
+  return data.invitation;
 }
 
 export async function revokeInvitation(id: number): Promise<void> {

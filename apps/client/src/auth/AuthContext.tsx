@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { Platform } from 'react-native';
 
 import { getAccount } from '@/src/api/account';
 import * as authApi from '@/src/api/auth';
@@ -21,15 +22,29 @@ type AuthState = {
   isDeveloper: boolean;
   /** The sign-in ended while something typed was still on screen. */
   expired: boolean;
+  /** The server didn’t answer at start-up, so we don’t know whether someone is signed in. */
+  unreachable: boolean;
+  /** Someone chose to sign out, so the next person starts at Home and not on their page. */
+  signedOut: boolean;
+  /** The page someone asked for when they opened the app. Null once they have been signed in. */
+  openedAt: string | null;
 };
 
 type AuthContextValue = AuthState & {
   login: (email: string, password: string, remember?: boolean) => Promise<User>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<User | null>;
+  /** Asks the server again who is signed in, after `unreachable`. */
+  retryStart: () => Promise<void>;
   setUser: (user: User | null) => void;
   dismissExpired: () => void;
 };
+
+/**
+ * The address the app was opened at, read before the router starts. Until the pages are on screen the
+ * router can't tell their addresses apart and rewrites the address bar.
+ */
+const openedAt = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.pathname + window.location.search : null;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -37,6 +52,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [expired, setExpired] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  const [asked, setAsked] = useState(openedAt);
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
     try {
@@ -65,26 +83,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        await refreshUser();
-      } catch {
-        if (mounted) setUser(null);
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
+  const retryStart = useCallback(async () => {
+    try {
+      await refreshUser();
+      setUnreachable(false);
+    } catch {
+      setUnreachable(true);
+    }
   }, [refreshUser]);
+
+  useEffect(() => {
+    retryStart().finally(() => setLoading(false));
+  }, [retryStart]);
 
   // The sign-in has expired. With something unsaved on screen, or a save that failed, sign in on top of
   // it (SessionDialog). Otherwise say so and go to the sign-in page.
   const toast = useToast();
   const signedIn = !!user;
+  useEffect(() => {
+    if (signedIn) setAsked(null);
+  }, [signedIn]);
   useEffect(() => {
     if (!signedIn) return;
     setSessionEndedHandler((whileLoading) => {
@@ -110,6 +128,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setUser(result.user);
       setExpired(false);
+      setSignedOut(false);
       return result.user;
     } catch (e) {
       if (!isNativeAuth() && e instanceof ApiError && e.status === 419) {
@@ -117,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const retry = await authApi.login({ email, password, remember });
         setUser(retry.user);
         setExpired(false);
+        setSignedOut(false);
         return retry.user;
       }
       throw e;
@@ -127,6 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await authApi.logout();
     } finally {
+      setSignedOut(true);
       setUser(null);
       setExpired(false);
     }
@@ -141,13 +162,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: !!user,
       isDeveloper: user?.role === 'developer',
       expired,
+      unreachable,
+      signedOut,
+      openedAt: asked,
       login,
       logout,
       refreshUser,
+      retryStart,
       setUser,
       dismissExpired,
     }),
-    [user, loading, expired, login, logout, refreshUser, dismissExpired],
+    [user, loading, expired, unreachable, signedOut, asked, login, logout, refreshUser, retryStart, dismissExpired],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

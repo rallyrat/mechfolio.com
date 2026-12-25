@@ -113,4 +113,11 @@ export const wholeNumber = (s: string) => {
   if (text === '') return undefined;
   return /^\d+$/.test(text) || /^\d{1,3}([\s.,’'])\d{3}(\1\d{3})*$/.test(text) ? Number(text.replace(/\D/g, '')) : NaN;
 };
-export const NOT_WHOLE = 'Enter a whole number, like 56123.';
+const MAX_READING = 9_999_999;
+
+/** What is wrong with a typed mileage, if anything. The server has the same limit. */
+export function checkReading(s: string): string | undefined {
+  const reading = wholeNumber(s);
+  if (Number.isNaN(reading)) return 'Enter a whole number, like 56123.';
+  return reading !== undefined && reading > MAX_READING ? 'Enter a reading up to 9,999,999.' : undefined;
+}

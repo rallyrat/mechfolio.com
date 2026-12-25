@@ -11,13 +11,14 @@ class Invitation extends Model
     use HasFactory;
 
     protected $fillable = [
-        'email', 'name', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at',
+        'email', 'name', 'token_hash', 'invited_by', 'expires_at', 'sent_at', 'accepted_at', 'revoked_at',
     ];
 
     protected function casts(): array
     {
         return [
             'expires_at' => 'datetime',
+            'sent_at' => 'datetime',
             'accepted_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];

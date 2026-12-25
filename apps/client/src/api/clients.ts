@@ -1,9 +1,9 @@
 import { apiRequest } from './client';
 import type { Client, Paginated } from './types';
 
-export async function listClients(params?: { include_archived?: boolean; page?: number }) {
+export async function listClients(params?: { archived?: boolean; page?: number }) {
   const search = new URLSearchParams();
-  if (params?.include_archived) search.set('include_archived', '1');
+  if (params?.archived) search.set('archived', '1');
   if (params?.page) search.set('page', String(params.page));
   const qs = search.toString();
   const { data } = await apiRequest<Paginated<Client>>(`/clients${qs ? `?${qs}` : ''}`);
@@ -51,6 +51,14 @@ export async function updateClient(
 
 export async function archiveClient(id: number, version: number): Promise<Client> {
   const { data } = await apiRequest<Client>(`/clients/${id}/archive`, {
+    method: 'POST',
+    body: { version },
+  });
+  return data;
+}
+
+export async function restoreClient(id: number, version: number): Promise<Client> {
+  const { data } = await apiRequest<Client>(`/clients/${id}/restore`, {
     method: 'POST',
     body: { version },
   });

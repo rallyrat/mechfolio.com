@@ -4,16 +4,20 @@ namespace App\Http\Controllers\Api;
 
 use App\Concerns\ChecksVersion;
 use App\Http\Controllers\Controller;
+use App\Models\Client;
 use App\Models\RecentVehicleOpen;
 use App\Models\Vehicle;
 use App\Models\VehicleOwnership;
 use App\Models\WorkJob;
+use App\Services\AuditService;
 use App\Services\CreateOnce;
 use App\Services\DuplicateFinder;
+use App\Services\MileageService;
 use App\Services\PlateNormalizer;
 use App\Services\ReminderDispatchService;
 use App\Services\VinValidator;
 use App\Support\ApiResponse;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,12 +27,21 @@ class VehicleController extends Controller
 {
     use ChecksVersion;
 
+    /** At least one letter or digit: "-" is not a plate. */
+    private const PLATE = 'regex:/[\p{L}\p{N}]/u';
+
+    private const MESSAGES = [
+        'plate.regex' => 'Enter the letters and numbers on the plate.',
+        'odometer_value.max' => MileageService::TOO_HIGH,
+    ];
+
     public function __construct(
         private readonly PlateNormalizer $plates,
         private readonly VinValidator $vins,
         private readonly ReminderDispatchService $reminders,
         private readonly DuplicateFinder $duplicates,
         private readonly CreateOnce $once,
+        private readonly AuditService $audit,
     ) {}
 
     public function index(Request $request)
@@ -49,18 +62,18 @@ class VehicleController extends Controller
     {
         $this->authorize('create', Vehicle::class);
         $validated = $request->validate([
-            'client_id' => ['required', 'exists:clients,id'],
-            'plate' => ['required', 'string', 'max:32'],
+            'client_id' => ['bail', 'required', 'integer', 'exists:clients,id', $this->openClient()],
+            'plate' => ['required', 'string', 'max:32', self::PLATE],
             'make' => ['required', 'string', 'max:255'],
             'model' => ['required', 'string', 'max:255'],
             'body_type' => ['nullable', 'string', 'max:255'],
             'year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
             'vin' => ['nullable', 'string', 'max:32'],
-            'odometer_value' => ['sometimes', 'integer', 'min:0'],
+            'odometer_value' => ['sometimes', 'integer', 'min:0', 'max:'.MileageService::MAX_READING],
             'odometer_unit' => ['sometimes', 'in:km,mi'],
             'notes' => ['nullable', 'string'],
             'accept_duplicate' => ['sometimes', 'boolean'],
-        ]);
+        ], self::MESSAGES);
 
         $validated['vin'] = $this->vins->normalize($validated['vin'] ?? null);
         if ($validated['vin'] !== null && ! $this->vins->isValid($validated['vin'])) {
@@ -72,6 +85,17 @@ class VehicleController extends Controller
             fn () => $this->create($validated),
             fn (Vehicle $vehicle) => ApiResponse::success($vehicle->load('client'), $this->vinWarning($vehicle->vin), 201),
         );
+    }
+
+    /** A rule that refuses a client who is archived. */
+    private function openClient(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) {
+            $reason = Client::query()->find((int) $value)?->reasonClosed();
+            if ($reason !== null) {
+                $fail($reason);
+            }
+        };
     }
 
     /** @param  array<string, mixed>  $validated */
@@ -166,22 +190,21 @@ class VehicleController extends Controller
     public function update(Request $request, Vehicle $vehicle)
     {
         $this->authorize('update', $vehicle);
-        if ($response = $this->assertVersion($vehicle, $request->integer('version') ?: null)) {
+        if ($response = $this->assertVersion($vehicle, $request)) {
             return $response;
         }
 
         $validated = $request->validate([
-            'plate' => ['sometimes', 'string', 'max:32'],
+            'plate' => ['sometimes', 'string', 'max:32', self::PLATE],
             'make' => ['sometimes', 'string', 'max:255'],
             'model' => ['sometimes', 'string', 'max:255'],
             'body_type' => ['nullable', 'string', 'max:255'],
             'year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
             'vin' => ['nullable', 'string', 'max:32'],
-            'odometer_value' => ['sometimes', 'integer', 'min:0'],
+            'odometer_value' => ['sometimes', 'integer', 'min:0', 'max:'.MileageService::MAX_READING],
             'odometer_unit' => ['sometimes', 'in:km,mi'],
             'notes' => ['nullable', 'string'],
-            'version' => ['required', 'integer'],
-        ]);
+        ], self::MESSAGES);
 
         if (isset($validated['plate'])) {
             $normalized = $this->plates->normalize($validated['plate']);
@@ -202,7 +225,6 @@ class VehicleController extends Controller
             }
         }
 
-        unset($validated['version']);
         $vehicle->fill($validated);
         $vinWarning = $vehicle->isDirty('vin') ? $this->vinWarning($vehicle->vin) : [];
         $this->bumpVersion($vehicle);
@@ -230,19 +252,19 @@ class VehicleController extends Controller
     {
         $this->authorize('transfer', $vehicle);
         $validated = $request->validate([
-            'client_id' => ['required', 'exists:clients,id'],
-            'version' => ['required', 'integer'],
+            'client_id' => ['bail', 'required', 'integer', 'exists:clients,id', $this->openClient()],
         ]);
-        if ($response = $this->assertVersion($vehicle, $validated['version'])) {
+        if ($response = $this->assertVersion($vehicle, $request)) {
             return $response;
         }
 
-        DB::transaction(function () use ($vehicle, $validated) {
+        DB::transaction(function () use ($vehicle, $validated, $request) {
             VehicleOwnership::query()
                 ->where('vehicle_id', $vehicle->id)
                 ->whereNull('ended_at')
                 ->update(['ended_at' => now()]);
 
+            $before = $vehicle->client_id;
             $vehicle->client_id = $validated['client_id'];
             $this->bumpVersion($vehicle);
             $vehicle->save();
@@ -254,6 +276,13 @@ class VehicleController extends Controller
             ]);
 
             $this->reminders->syncVehicle($vehicle->id);
+            $this->audit->record(
+                $request->user(),
+                'vehicle.transferred',
+                $vehicle,
+                before: ['client_id' => $before],
+                after: ['client_id' => $vehicle->client_id],
+            );
         });
 
         return ApiResponse::success($vehicle->fresh()->load('client'));

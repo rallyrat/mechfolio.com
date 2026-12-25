@@ -26,12 +26,12 @@ final class WorkJobWorkflowService
     ) {}
 
     /**
-     * Copy the active template's tasks to the job, after any tasks it already has.
+     * Copy the tasks of the checklist in use to the job, after any tasks it already has.
      * Template tasks that are already on the job are not added twice.
      */
     public function seedChecklistFromTemplate(WorkJob $job): void
     {
-        $template = ChecklistTemplate::query()->where('is_active', true)->with('items')->first();
+        $template = ChecklistTemplate::inUse();
         if ($template === null) {
             return;
         }
@@ -94,22 +94,20 @@ final class WorkJobWorkflowService
                 ->orderByDesc('performed_on')
                 ->first();
 
+            $newer = $this->mileageService->latestReading($vehicle->id, $job->id, $job->performed_on);
             $mileage = $this->mileageService->resolveForJob(
                 $vehicle,
                 $job->mileage,
                 $job->mileage_unit,
                 $job->performed_on,
                 $latestJob?->performed_on,
-                $this->mileageService->latestReading($vehicle->id, $job->id, $job->performed_on)?->mileage,
+                $newer?->mileage,
                 $options['mileage_correction_reason'] ?? null,
+                $newer?->mileage_unit,
             );
 
-            $this->mileageService->applyToVehicle(
-                $vehicle,
-                $mileage['value'],
-                $mileage['unit'],
-                $mileage['reason'] !== null,
-            );
+            $odometerBefore = $vehicle->only(['odometer_value', 'odometer_unit']);
+            $this->mileageService->setOdometer($vehicle, $mileage['value'], $mileage['unit']);
             $vehicle->save();
 
             if (array_key_exists('resets_service_schedule', $options) && $options['resets_service_schedule'] !== null) {
@@ -119,6 +117,17 @@ final class WorkJobWorkflowService
             $job->status = JobStatus::Completed;
             $job->completed_at = now();
             $job->save();
+
+            if ($mileage['reason'] !== null) {
+                $this->auditService->record(
+                    $actor,
+                    'work_job.mileage_corrected',
+                    $job,
+                    $mileage['reason'],
+                    $odometerBefore,
+                    $vehicle->only(['odometer_value', 'odometer_unit']),
+                );
+            }
 
             if ($pending > 0) {
                 $this->auditService->record(
@@ -183,7 +192,7 @@ final class WorkJobWorkflowService
             $job->refresh();
             $before = $job->only(['mileage', 'performed_on', 'notes', 'version']);
             // Did the vehicle's current reading come from this job? Only then does it follow the correction down.
-            $setOdometer = (int) $vehicle->odometer_value === $job->mileage
+            $setOdometer = $this->compareToVehicle($job, $vehicle) === 0
                 && $this->mileageService->latestReading($vehicle->id)?->is($job);
 
             if (isset($changes['mileage'])) {
@@ -200,7 +209,9 @@ final class WorkJobWorkflowService
 
             if (($mileageChanged || $dateChanged) && $job->mileage !== null) {
                 $newer = $this->mileageService->latestReading($vehicle->id, $job->id, $job->performed_on);
-                if ($newer !== null && $job->mileage > $newer->mileage) {
+                $unit = $job->mileage_unit ?? $vehicle->odometer_unit;
+                $newerUnit = $newer?->mileage_unit ?? $vehicle->odometer_unit;
+                if ($newer !== null && $this->mileageService->compare($job->mileage, $unit, $newer->mileage, $newerUnit) > 0) {
                     throw new InvalidArgumentException('Backdated job cannot record higher mileage than a newer job.');
                 }
             }
@@ -210,7 +221,7 @@ final class WorkJobWorkflowService
 
             if ($mileageChanged || $dateChanged) {
                 $latest = $this->mileageService->latestReading($vehicle->id);
-                $raises = $latest !== null && $latest->is($job) && $job->mileage > (int) $vehicle->odometer_value;
+                $raises = $latest !== null && $latest->is($job) && $this->compareToVehicle($job, $vehicle) > 0;
                 if ($latest !== null && ($setOdometer || $raises)) {
                     $this->mileageService->setOdometer($vehicle, $latest->mileage, $latest->mileage_unit ?? $vehicle->odometer_unit);
                     $vehicle->save();
@@ -224,6 +235,17 @@ final class WorkJobWorkflowService
 
             return $job->fresh();
         });
+    }
+
+    /** The job's reading against the vehicle's, or null when the job has none. */
+    private function compareToVehicle(WorkJob $job, Vehicle $vehicle): ?int
+    {
+        return $job->mileage === null ? null : $this->mileageService->compare(
+            $job->mileage,
+            $job->mileage_unit ?? $vehicle->odometer_unit,
+            (int) $vehicle->odometer_value,
+            $vehicle->odometer_unit,
+        );
     }
 
     /** Recalculate the next service, then replace the reminder for the old date with one for the new date. */

@@ -28,7 +28,7 @@ class GarageSettingsController extends Controller
     {
         $settings = GarageSettings::current();
         $this->authorize('update', $settings);
-        if ($response = $this->assertVersion($settings, $request->integer('version') ?: null)) {
+        if ($response = $this->assertVersion($settings, $request)) {
             return $response;
         }
 
@@ -36,17 +36,15 @@ class GarageSettingsController extends Controller
             'garage_name' => ['sometimes', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
             'phone' => ['nullable', 'string', 'max:64'],
-            'email' => ['nullable', 'email'],
+            'email' => ['nullable', 'email', 'max:255'],
             'reminder_copy_enabled' => ['sometimes', 'boolean'],
-            'reminder_copy_email' => ['nullable', 'email'],
+            'reminder_copy_email' => ['nullable', 'email', 'max:255'],
             'default_service_interval_months' => ['sometimes', 'integer', 'min:1', 'max:60'],
             'reminder_lead_days' => ['sometimes', 'integer', 'min:0', 'max:180'],
             'odometer_unit' => ['sometimes', 'in:km,mi'],
             'vin_override_enabled' => ['sometimes', 'boolean'],
-            'version' => ['required', 'integer'],
         ]);
 
-        unset($validated['version']);
         $settings->fill($validated);
         $this->bumpVersion($settings);
         DB::transaction(function () use ($settings) {

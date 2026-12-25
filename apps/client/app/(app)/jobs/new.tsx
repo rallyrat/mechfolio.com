@@ -16,6 +16,7 @@ import { optional, useForm, wholeNumber } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useRequestKey } from '@/src/hooks/useRequestKey';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
+import { clientDisplayName } from '@/src/utils/format';
 
 export default function NewJobScreen() {
   const { vehicle_id } = useLocalSearchParams<{ vehicle_id?: string }>();
@@ -98,6 +99,15 @@ export default function NewJobScreen() {
             // On top of this form, which stays as it is. Saving comes back here with `vehicle_id`.
             onCreate={(plate) => router.push({ pathname: '/vehicles/new', params: { plate: plate.toUpperCase(), then: 'job' } })}
           />
+          {vehicle?.client?.archived_at ? (
+            <Notice
+              tone="warning"
+              title={`${clientDisplayName(vehicle.client)} is archived`}
+              action={<TextLink label="Open client" href={`/clients/${vehicle.client.id}`} />}
+            >
+              This vehicle can’t have a new job until a manager restores them, or it’s transferred to someone else.
+            </Notice>
+          ) : null}
           {running ? (
             <Notice
               tone="warning"

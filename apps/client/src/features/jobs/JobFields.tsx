@@ -5,7 +5,7 @@ import { DateField } from '@/src/components/ui/DateField';
 import { SegmentedControl } from '@/src/components/ui/SegmentedControl';
 import { Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
-import { NOT_WHOLE, type useForm, wholeNumber } from '@/src/hooks/useForm';
+import { checkReading, type useForm } from '@/src/hooks/useForm';
 import { formatDistance, todayIso } from '@/src/utils/format';
 
 export const JOB_TYPES: { value: JobType; label: string }[] = [
@@ -22,7 +22,7 @@ export const emptyJob = (): JobValues => ({ type: 'service', performed_on: today
 export function checkJob(v: JobValues): Partial<Record<keyof JobValues, string>> {
   return {
     performed_on: v.performed_on ? undefined : 'Choose a date.',
-    mileage: Number.isNaN(wholeNumber(v.mileage)) ? NOT_WHOLE : undefined,
+    mileage: checkReading(v.mileage),
   };
 }
 

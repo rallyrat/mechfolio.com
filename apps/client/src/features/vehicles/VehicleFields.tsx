@@ -4,7 +4,7 @@ import type { OdometerUnit, Vehicle } from '@/src/api/types';
 import { FieldRow } from '@/src/components/ui/FieldRow';
 import { Panel, Section } from '@/src/components/ui/List';
 import { TextField } from '@/src/components/ui/TextField';
-import { NOT_WHOLE, nullable, optional, type useForm, wholeNumber } from '@/src/hooks/useForm';
+import { checkReading, nullable, optional, type useForm, wholeNumber } from '@/src/hooks/useForm';
 import { formatDistance } from '@/src/utils/format';
 
 export const emptyVehicle = {
@@ -46,13 +46,12 @@ function checkVin(typed: string): string | undefined {
 /** `saved`: when editing. A VIN from before this check must not stand in the way of other changes. */
 export function checkVehicle(v: VehicleValues, saved?: Vehicle): Partial<Record<keyof VehicleValues, string>> {
   const year = wholeNumber(v.year);
-  const odometer = wholeNumber(v.odometer);
   return {
-    plate: v.plate.trim() ? undefined : 'Enter the registration plate.',
+    plate: /[\p{L}\p{N}]/u.test(v.plate) ? undefined : 'Enter the letters and numbers on the plate.',
     make: v.make.trim() ? undefined : 'Enter the make, like Toyota.',
     model: v.model.trim() ? undefined : 'Enter the model, like Yaris.',
     year: year === undefined || (year >= 1900 && year <= 2100) ? undefined : 'Enter a four-digit year.',
-    odometer: Number.isNaN(odometer) ? NOT_WHOLE : undefined,
+    odometer: checkReading(v.odometer),
     vin: saved && plainVin(v.vin) === plainVin(saved.vin ?? '') ? undefined : checkVin(v.vin),
   };
 }

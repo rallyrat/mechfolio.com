@@ -17,18 +17,23 @@ use App\Http\Controllers\Api\WorkJobController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
+// Anything else in the place of a record number is "not found", not a database error.
+foreach (['client', 'vehicle', 'work_job', 'workJob', 'item', 'part', 'attachment', 'reminderDelivery', 'checklistTemplate', 'user', 'invitation'] as $record) {
+    Route::pattern($record, '[0-9]{1,18}');
+}
+
 Route::prefix('auth')->group(function () {
-    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
-    Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
-    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:forgot-password');
+    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:reset-password');
 });
 
-Route::get('invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:20,1');
-Route::post('invitations/accept', [InvitationController::class, 'accept'])->middleware('throttle:10,1');
+Route::get('invitations/{token}', [InvitationController::class, 'show'])->middleware('throttle:invitation');
+Route::post('invitations/accept', [InvitationController::class, 'accept'])->middleware('throttle:accept-invitation');
 
 // Opened from an email, so there is no session: the signature in the link is the proof.
 Route::prefix('service-emails/{client}/stop')
-    ->middleware('throttle:20,1')
+    ->middleware('throttle:stop-service-emails')
     ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)
     ->group(function () {
         Route::get('/', [ServiceEmailOptOutController::class, 'show'])->name('service-emails.stop');
@@ -45,6 +50,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::apiResource('clients', ClientController::class)->except(['destroy']);
     Route::post('clients/{client}/archive', [ClientController::class, 'archive']);
+    Route::post('clients/{client}/restore', [ClientController::class, 'restore']);
 
     Route::apiResource('vehicles', VehicleController::class)->except(['destroy']);
     Route::post('vehicles/{vehicle}/transfer', [VehicleController::class, 'transfer']);
@@ -66,7 +72,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('reminders', [ReminderController::class, 'index']);
     Route::get('reminders/{reminderDelivery}/preview', [ReminderController::class, 'preview']);
 
-    Route::post('reminders/{reminderDelivery}/send', [ReminderController::class, 'send'])->middleware('throttle:20,1');
+    Route::post('reminders/{reminderDelivery}/send', [ReminderController::class, 'send'])->middleware('throttle:send-reminder');
     Route::post('reminders/{reminderDelivery}/dismiss', [ReminderController::class, 'dismiss']);
 
     Route::get('service-schedules', [ServiceScheduleController::class, 'index']);

@@ -56,11 +56,11 @@ export async function ensureCsrfCookie(force = false): Promise<void> {
   if (!force && csrfReady) return;
   if (csrfPromise) return csrfPromise;
   csrfPromise = (async () => {
-    await fetch(sanctumCsrfUrl(), {
+    const response = await fetch(sanctumCsrfUrl(), {
       method: 'GET',
       credentials: 'include',
     });
-    csrfReady = true;
+    csrfReady = response.ok;
   })().finally(() => {
     csrfPromise = null;
   });

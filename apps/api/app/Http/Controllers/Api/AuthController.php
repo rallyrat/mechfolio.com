@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -16,18 +16,10 @@ class AuthController extends Controller
 {
     public function login(LoginRequest $request)
     {
-        $key = 'login:'.$request->ip();
-        if (RateLimiter::tooManyAttempts($key, 10)) {
-            return ApiResponse::error('Too many login attempts.', status: 429);
-        }
-
         if (! Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
-            RateLimiter::hit($key, 60);
-
             throw ValidationException::withMessages(['email' => ['These credentials do not match our records.']]);
         }
 
-        RateLimiter::clear($key);
         $user = $request->user();
 
         if (! $request->filled('device_name') && $request->hasSession()) {
@@ -69,14 +61,9 @@ class AuthController extends Controller
 
     public function forgotPassword(Request $request)
     {
-        $request->validate(['email' => ['required', 'email']]);
-        $key = 'forgot:'.$request->ip();
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            return ApiResponse::error('Too many attempts.', status: 429);
-        }
-        RateLimiter::hit($key, 60);
+        $validated = $request->validate(['email' => ['required', 'email']]);
 
-        Password::sendResetLink($request->only('email'));
+        Password::sendResetLink(['email' => User::normalizeEmail($validated['email'])]);
 
         return ApiResponse::success(['message' => 'If that email exists, a reset link has been sent.']);
     }
@@ -90,7 +77,10 @@ class AuthController extends Controller
         ]);
 
         $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
+            [
+                ...$request->only('password', 'password_confirmation', 'token'),
+                'email' => User::normalizeEmail($request->string('email')),
+            ],
             function ($user, $password) {
                 $user->forceFill(['password' => $password])->save();
                 $user->tokens()->delete();

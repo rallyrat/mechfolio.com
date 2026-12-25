@@ -112,7 +112,7 @@ export default function EditClientScreen() {
           <ConfirmDialog
             visible={confirming}
             title={`Archive ${name}?`}
-            message="They disappear from search and lists. Vehicles and job history are kept."
+            message="They leave search and lists, get no more reminders, and can’t be given new jobs or vehicles. Their history is kept, and a manager can restore them."
             confirmLabel="Archive"
             destructive
             loading={archiving}
@@ -137,7 +137,7 @@ export default function EditClientScreen() {
             <Section title="Archive">
               <Panel>
                 <Txt variant="secondary" tone="muted">
-                  For clients who no longer use the garage. Their history is kept.
+                  For clients who no longer use the garage. Their history is kept, and a manager can restore them.
                 </Txt>
                 <Button label="Archive client" variant="dangerGhost" onPress={() => setConfirming(true)} style={{ alignSelf: 'flex-start', marginLeft: -16 }} />
               </Panel>

@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
 import { resetPassword } from '@/src/api/auth';
+import { useAuth } from '@/src/auth/AuthContext';
 import { AuthForm, AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
 import { checkNewPassword, NewPasswordFields } from '@/src/components/auth/NewPasswordFields';
 import { BootScreen } from '@/src/components/brand/BootScreen';
@@ -15,6 +16,7 @@ export default function ResetPasswordScreen() {
   const { token, email } = useLocalSearchParams<{ token?: string; email?: string }>();
   const router = useRouter();
   const toast = useToast();
+  const { isAuthenticated, logout } = useAuth();
   const hydrated = useHydrated();
   const [loading, setLoading] = useState(false);
   const { values, set, errors, error, setError, check, fail } = useForm({ password: '', confirmation: '' });
@@ -43,6 +45,7 @@ export default function ResetPasswordScreen() {
         password: values.password,
         password_confirmation: values.confirmation,
       });
+      if (isAuthenticated) await logout();
       toast.success('Password changed. Sign in with the new one.');
       router.replace('/(auth)/login');
     } catch (e) {

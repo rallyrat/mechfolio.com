@@ -26,11 +26,11 @@ export default function ChecklistTemplatesScreen() {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
 
-  const toggle = async (t: ChecklistTemplate) => {
+  const use = async (t: ChecklistTemplate) => {
     setBusy(t.id);
     try {
-      await updateChecklistTemplate(t.id, { is_active: !t.is_active });
-      toast.success(t.is_active ? `${t.name} is switched off.` : `${t.name} is in use.`);
+      await updateChecklistTemplate(t.id, { is_active: true });
+      toast.success(`New service jobs now use ${t.name}.`);
       await reload();
     } catch (e) {
       toast.error(errorMessage(e, 'The checklist wasn’t changed.'));
@@ -43,12 +43,13 @@ export default function ChecklistTemplatesScreen() {
     <Screen width="form" refreshing={refreshing} onRefresh={refresh}>
       <ScreenHeader
         title="Checklists"
-        subtitle="The tasks added to each new service job. Changes don’t affect jobs already started."
+        subtitle="New service jobs get the tasks of the checklist in use. Jobs already started keep theirs."
         trail={[{ label: 'More', href: '/more' }]}
         actions={creating ? undefined : <Button label="New checklist" icon={PlusIcon} onPress={() => setCreating(true)} />}
       />
       {creating ? (
         <NewChecklist
+          current={templates?.find((t) => t.is_active)?.name}
           onClose={() => setCreating(false)}
           onSaved={async () => {
             setCreating(false);
@@ -63,17 +64,11 @@ export default function ChecklistTemplatesScreen() {
               key={t.id}
               title={t.name}
               action={
-                <View style={styles.actions}>
-                  <StatusBadge kind="custom" tone={t.is_active ? 'success' : 'muted'} label={t.is_active ? 'In use' : 'Off'} />
-                  <Button
-                    label={t.is_active ? 'Turn off' : 'Use this'}
-                    accessibilityLabel={`${t.is_active ? 'Turn off' : 'Use'} ${t.name}`}
-                    variant="ghost"
-                    inline
-                    loading={busy === t.id}
-                    onPress={() => toggle(t)}
-                  />
-                </View>
+                t.is_active ? (
+                  <StatusBadge kind="custom" tone="success" label="In use" />
+                ) : (
+                  <Button label="Use this" accessibilityLabel={`Use ${t.name}`} variant="ghost" inline loading={busy === t.id} onPress={() => use(t)} />
+                )
               }
             >
               <Panel gap={spacing.sm}>
@@ -100,7 +95,7 @@ export default function ChecklistTemplatesScreen() {
   );
 }
 
-function NewChecklist({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
+function NewChecklist({ current, onClose, onSaved }: { current?: string; onClose: () => void; onSaved: () => Promise<void> }) {
   const toast = useToast();
   const { values, set, errors, error, setError, check, fail, dirty } = useForm({ name: '', tasks: [] as string[] });
   const [saving, setSaving] = useState(false);
@@ -116,7 +111,7 @@ function NewChecklist({ onClose, onSaved }: { onClose: () => void; onSaved: () =
     setSaving(true);
     try {
       await createChecklistTemplate({ name: values.name.trim(), items: values.tasks.map((label) => ({ label })) });
-      toast.success('Checklist saved.');
+      toast.success('Checklist saved. New service jobs use it.');
       await onSaved();
     } catch (e) {
       fail(e, 'The checklist wasn’t saved.');
@@ -151,6 +146,11 @@ function NewChecklist({ onClose, onSaved }: { onClose: () => void; onSaved: () =
         {errors.tasks ? (
           <Txt variant="secondary" tone="error">
             {errors.tasks}
+          </Txt>
+        ) : null}
+        {current ? (
+          <Txt variant="secondary" tone="muted">
+            {`Once saved, new service jobs use this checklist instead of ${current}.`}
           </Txt>
         ) : null}
         <View style={styles.actions}>
