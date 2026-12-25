@@ -31,4 +31,9 @@ class ClientPolicy
     {
         return true;
     }
+
+    public function restore(User $user, Client $client): bool
+    {
+        return $user->isDeveloper();
+    }
 }

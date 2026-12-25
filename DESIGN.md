@@ -99,7 +99,7 @@ Measured from the tokens. WCAG AA needs 4.5 for text and 3 for control outlines.
 
 ## Type
 
-**Hanken Grotesk** (400, 500, 600, 700) for everything. **Barlow Semi Condensed** 600 for plates and VINs only. Both are bundled, open-licensed, and cover Maltese and other European letters.
+**Hanken Grotesk** (400, 500, 600, 700) for everything. **Barlow Semi Condensed** 600 for plates and VINs only. Both are open-licensed and cover Maltese and other European letters. Phones get the full files. The web gets small copies made by `scripts/subset-fonts.mjs`, and shows text in a system font until they arrive.
 
 | Variant | Size / line | Weight | Use |
 |---|---|---|---|
@@ -123,7 +123,7 @@ Set text through `<Txt variant>`; `level` makes it a heading for screen readers.
 
 ## Icons
 
-Phosphor only, exported from [icons.ts](apps/client/src/components/ui/icons.ts) so that only the ones in use are bundled. Regular weight; filled for the current destination and for alerts. 16, 20 or 24. An icon without a visible label must have an accessible name. No emoji.
+Phosphor only, from [icons.tsx](apps/client/src/components/ui/icons.tsx). It draws the outlines in `iconPaths.ts`, which holds only the icons in use; `scripts/icon-paths.mjs` adds more. Regular weight; filled for the current destination and for alerts. 16, 20 or 24. An icon without a visible label must have an accessible name. No emoji.
 
 ## Motion
 
@@ -150,30 +150,44 @@ In `src/components/ui`. Look here before writing a new one.
 |---|---|
 | `Screen`, `ScreenHeader` | Page frame, insets, pull to refresh, fixed footer, breadcrumbs |
 | `Section`, `ListGroup`, `Panel`, `DetailList` | The only ways to group content |
-| `ListRow`, `DataTable` | Rows on narrow screens, table from 1024 with the same data. Real links on the web |
+| `ListRow`, `DataTable` | Rows on narrow screens, table from 1024 with the same data. Real links on the web. Row titles are never cut; table cells show two lines, and the rest under the mouse |
 | `Button`, `IconButton`, `TextLink` | Primary, secondary, ghost, danger. One primary per screen |
-| `TextField`, `DateField`, `SearchField`, `ToggleRow`, `SegmentedControl`, `InlineAdd` | Label always visible, `(required)` in words, one line of help or error |
-| `FormFooter` | Save and Cancel for every form |
+| `TextField`, `DateField`, `SearchField`, `ToggleRow`, `SegmentedControl`, `InlineAdd` | Label always visible, `(required)` in words, one line of help or error. Tabs and segments are one Tab stop; arrow keys, Home and End move inside |
+| `FormFooter` | Save and Cancel for every form, and at most one other way to save. On phones that takes the place of Cancel, because Back is at the top |
 | `RegPlate`, `StatusBadge`, `Avatar`, `SegmentProgress` | Identity and status |
-| `Dialog`, `ConfirmDialog` | Centred on desktop, bottom sheet on phones. Buttons say what they do: "Deactivate", not "OK" |
+| `Dialog`, `ConfirmDialog` | Centred on desktop, bottom sheet on phones. The title and buttons stay in view and the content scrolls. Buttons say what they do: "Deactivate", not "OK" |
 | `Toast` | Result of an action. Use `Notice` for a message about the content on screen |
 | `EmptyState`, `ErrorState`, `ListSkeleton` | Every list has all three |
 | `CrashScreen` | Last resort when a screen breaks |
 
-Shared behaviour in `src/hooks`: `useForm` (validation on submit, then live), `useUnsavedChanges`, `useResource` and `usePagedList` (loading, retry, refresh on return), `useSearch`.
+Shared behaviour in `src/hooks`: `useForm` (validation on submit, then live; moves to the first wrong field), `useUnsavedChanges`, `useResource` and `usePagedList` (loading, retry, refresh on return), `useSearch`, `useRequestKey` (a form sent twice creates one record), `usePageTitle` (names the browser tab after the record on screen).
 
-Domain parts are in `src/features`: `records` (rows, pickers, attachments), `jobs`, `vehicles`, `home`.
+Domain parts are in `src/features`: `records` (rows, pickers, duplicate warnings, attachments), `jobs`, `vehicles`, `home`.
 
 ### States
 
-Every control has default, hover, pressed, focused, disabled and, where it applies, loading and error. Focus is a 2 px ring with a 2 px gap, or a double border on fields. Disabled buttons turn neutral instead of fading.
+Every control has default, hover, pressed, focused, disabled and, where it applies, loading and error. Focus is a 2 px ring with a 2 px gap, or a double border on fields. Inside lists and tables, which clip their edges, the ring sits inside the row (`edgeToEdge`). Disabled buttons turn neutral instead of fading.
+
+### Emails
+
+Views are in `apps/api/resources/views/mail`, the parts they are built from in `views/components/mail`. See them all with `php artisan mechfolio:preview-emails <folder>`, which sends nothing.
+
+- **Header.** Graphite, with the logo and the brake disc from the sign-in screen. Low for everyday emails; tall for an invitation, a welcome or real news. It is the same in light and dark, so the logo always has its own background.
+- **Who it is from.** Reminders come from the garage, with its name in place of the logo, because clients know the garage. Everything else comes from Mechfolio.
+- **One main action**, in orange. The heading alone says what happened.
+- **Parts:** `text`, `button`, `facts` (label and value), `list`, `plate`, `code`, `note`, `divider`, `link`, `unsubscribe`. No other boxes.
+- **Colours** are in `App\Mail\Theme`: light inline, because many mail apps ignore stylesheets, and dark in a style block.
+- **One file per email.** The plain-text version is made from the same view, so the two can't differ.
+- **Pictures** are in `apps/client/public/email/v1`, drawn from `assets/brand/email`. Put a changed picture in a new folder: emails already sent keep using the old one.
+- `mail/library` holds the emails listed in `LibraryEmail`. `StaffEmails` sends six of them: welcome, password changed, name changed, account off, account on, and reminders not sent. The rest wait for a feature, as `EmailSamples` says. Marketing ones can't be made without an unsubscribe link.
 
 ## Accessibility
 
 Target: WCAG 2.2 AA.
 
 - Everything works from the keyboard, including Space on checkboxes, switches and tabs. Dialogs hold focus, close with Escape and return focus.
-- Names match visible text. Errors are announced and tied to their field.
+- Names match visible text. Errors are announced and tied to their field, and the first one gets the focus.
+- Every page has its own title. Records use their name or plate.
 - No sideways scrolling from 320 px up. Filter tabs scroll within their own row.
 - On the web, `hitSlop` does nothing. Give small targets real padding with a negative margin, as `TextLink` does.
 
@@ -183,19 +197,16 @@ Target: WCAG 2.2 AA.
 - Sentence case. No exclamation marks.
 - Errors say what happened and what to do: "The client wasn't saved. Check your connection and try again."
 - Empty lists say what fills them.
+- Lists and search results that are cut short say so.
+- Warn about a likely mistake, such as a phone number that is already saved, but never block it.
 - Dates as 24/12/2026, distances as 38 120 km with a space that does not break.
 - The API role `developer` is shown as **Manager** and `user` as **Staff**.
 
 ## Backend recommendations
 
-The redesign did not change the API. These would improve it, most useful first.
+These would improve the API, most useful first.
 
-1. **Services due.** `/reminders` lists emails, not services, and cannot filter by date or vehicle. A `GET /service-schedules?due_before=` would make "Next services" complete, including clients without an email.
-2. **VIN check digit.** European manufacturers are not required to use it, so correct VINs are refused until a manager turns on the override. Make it a warning.
-3. **Signed attachment links and thumbnails.** On phones, PDFs cannot be opened because the system viewer cannot send the sign-in token.
-4. **Amending a job lowers the vehicle's odometer** whenever a lower mileage is sent, even for an old job. The client avoids this by sending only what changed; the rule belongs on the server.
-5. **Early services leave the old reminder pending** until it is due to go out. Cancel it when a newer schedule replaces it.
-6. **Garage name and odometer unit** are stored but not used in emails or for new vehicles.
-7. **Staff list for everyone.** Only managers can list users, so staff cannot assign a job.
-8. **Sorting** for the client and vehicle lists.
-9. **Branded emails** using the garage's name and this palette.
+1. **Signed attachment links and thumbnails.** On phones, PDFs cannot be opened because the system viewer cannot send the sign-in token.
+2. **Odometer unit** in garage settings is not used for new vehicles.
+3. **Staff list for everyone.** Only managers can list users, so staff cannot assign a job.
+4. **Sorting** for the client and vehicle lists.

@@ -16,6 +16,10 @@ type Props<T extends { id: number }> = {
   noun: [string, string];
   searchPlaceholder: string;
   add: React.ReactElement;
+  /** Switches between lists. */
+  tabs?: React.ReactNode;
+  /** False for a list that search doesn’t cover. */
+  searchable?: boolean;
   list: ReturnType<typeof usePagedList<T>>;
   /** Which part of a search response belongs on this page. */
   matches: (r: SearchResult) => T[];
@@ -24,16 +28,17 @@ type Props<T extends { id: number }> = {
 };
 
 /** Browse everything, or narrow it by typing. Shared by Vehicles and Clients. */
-export function DirectoryScreen<T extends { id: number }>({ title, noun, searchPlaceholder, add, list, matches, empty, render }: Props<T>) {
+export function DirectoryScreen<T extends { id: number }>({ title, noun, searchPlaceholder, add, tabs, searchable = true, list, matches, empty, render }: Props<T>) {
   const [query, setQuery] = useState('');
   const search = useSearch(query);
-  const typed = query.trim().length > 0;
+  const typed = searchable && query.trim().length > 0;
   const found = typed && search.q && search.result ? matches(search.result) : null;
 
   return (
     <Screen gap={spacing.lg} refreshing={list.refreshing} onRefresh={list.refresh}>
       <ScreenHeader inlineAction title={title} actions={add} />
-      <SearchField placeholder={searchPlaceholder} value={query} onChange={setQuery} />
+      {tabs}
+      {searchable ? <SearchField placeholder={searchPlaceholder} value={query} onChange={setQuery} /> : null}
       {typed ? (
         search.error ? (
           <ErrorState message={search.error} onRetry={search.reload} />

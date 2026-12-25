@@ -35,6 +35,7 @@ export function VehicleOverview({ pane }: { pane?: boolean }) {
         const jobs = [...(v.work_jobs ?? [])].sort((a, b) => b.performed_on.localeCompare(a.performed_on) || b.id - a.id);
         const open = jobs.filter((j) => j.status === 'in_progress' || j.status === 'draft');
         const past = jobs.filter((j) => j.status === 'completed' || j.status === 'cancelled');
+        const pastTotal = v.past_job_count ?? past.length;
         const next = v.service_schedule?.next_due_on;
         const startAnother = () => router.push({ pathname: '/jobs/new', params: { vehicle_id: String(v.id) } });
 
@@ -55,7 +56,7 @@ export function VehicleOverview({ pane }: { pane?: boolean }) {
             ) : null}
             <Section
               title="Past jobs"
-              action={past.length > 5 ? <TextLink label={`All ${past.length}`} href={`/vehicles/${v.id}/history`} /> : undefined}
+              action={pastTotal > 5 ? <TextLink label={`All ${pastTotal}`} accessibilityLabel={`All ${pastTotal} past jobs`} href={`/vehicles/${v.id}/history`} /> : undefined}
             >
               {past.length ? (
                 <ListGroup>

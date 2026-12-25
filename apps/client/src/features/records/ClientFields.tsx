@@ -71,7 +71,7 @@ export function ClientFields({ form: { values, set, errors } }: { form: Form }) 
           />
           <ToggleRow
             label="Send service reminders"
-            hint={hasEmail ? 'An email before each service is due.' : 'Add an email to use reminders.'}
+            hint={errors.service_emails ?? (hasEmail ? 'An email before each service is due.' : 'Add an email to use reminders.')}
             value={hasEmail && values.service_emails}
             onChange={set('service_emails')}
             disabled={!hasEmail}
@@ -80,8 +80,8 @@ export function ClientFields({ form: { values, set, errors } }: { form: Form }) 
       </Section>
       <Section title="Other">
         <Panel>
-          <TextField label="Address" value={values.address} onChangeText={set('address')} multiline autoComplete="off" />
-          <TextField label="Notes" value={values.notes} onChangeText={set('notes')} multiline hint="Only staff see this." />
+          <TextField label="Address" value={values.address} onChangeText={set('address')} multiline autoComplete="off" error={errors.address} />
+          <TextField label="Notes" value={values.notes} onChangeText={set('notes')} multiline hint="Only staff see this." error={errors.notes} />
         </Panel>
       </Section>
     </>

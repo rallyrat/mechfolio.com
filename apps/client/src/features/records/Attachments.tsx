@@ -7,6 +7,7 @@ import { Image, Platform, StyleSheet, View } from 'react-native';
 import { attachmentDownloadPath, deleteAttachment, listAttachments, uploadAttachment } from '@/src/api/attachments';
 import { ApiError, getStoredToken } from '@/src/api/client';
 import type { Attachment, AttachmentCategory } from '@/src/api/types';
+import { listJobFiles } from '@/src/api/vehicles';
 import { Button, IconButton } from '@/src/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/src/components/ui/ConfirmDialog';
 import {
@@ -21,15 +22,18 @@ import {
   TrashIcon,
 } from '@/src/components/ui/icons';
 import { ListGroup, Section } from '@/src/components/ui/List';
+import { ListFooter } from '@/src/components/ui/ListFooter';
 import { ListRow } from '@/src/components/ui/ListRow';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/ui/States';
+import { TextLink } from '@/src/components/ui/TextLink';
 import { useToast } from '@/src/components/ui/Toast';
+import { usePagedList } from '@/src/hooks/usePagedList';
 import { useResource } from '@/src/hooks/useResource';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { radius, spacing } from '@/src/theme/tokens';
 import { errorMessage } from '@/src/utils/errors';
-import { formatDate, formatFileSize } from '@/src/utils/format';
+import { formatDate, formatFileSize, jobTypeLabel } from '@/src/utils/format';
 
 type Target = 'vehicle' | 'work_job';
 type Source = 'camera' | 'library' | 'file';
@@ -88,6 +92,62 @@ export function useAttachments(type: Target, id: number) {
   );
 }
 
+const categoryOf = (f: Attachment) => CATEGORY[f.category] ?? CATEGORY.other;
+const fileDetails = (f: Attachment) => [categoryOf(f).label, formatDate(f.created_at), formatFileSize(f.size), f.caption].filter(Boolean).join(' · ');
+
+/** Shows a photo in a dialog, and opens anything else in the browser. */
+function useFileViewer() {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const [viewing, setViewing] = useState<{ file: Attachment; token: string | null } | null>(null);
+
+  const open = async (file: Attachment) => {
+    if (file.mime.startsWith('image/')) {
+      setViewing({ file, token: await getStoredToken() });
+      return;
+    }
+    if (native) {
+      // System viewers can't send the sign-in token. See "Backend recommendations" in DESIGN.md.
+      toast.error('PDFs open in the web version for now.');
+      return;
+    }
+    await Linking.openURL(attachmentDownloadPath(file.id));
+  };
+
+  const dialog = (
+    <Dialog
+      visible={!!viewing}
+      title={viewing?.file.original_name ?? ''}
+      onClose={() => setViewing(null)}
+      footer={[
+        native ? null : (
+          <Button
+            key="download"
+            label="Download"
+            icon={DownloadSimpleIcon}
+            variant="secondary"
+            onPress={() => viewing && Linking.openURL(attachmentDownloadPath(viewing.file.id))}
+          />
+        ),
+        <Button key="close" label="Close" onPress={() => setViewing(null)} />,
+      ]}
+    >
+      {viewing ? (
+        <Image
+          accessibilityLabel={viewing.file.caption ?? CATEGORY[viewing.file.category]?.label ?? 'Photo'}
+          source={{
+            uri: attachmentDownloadPath(viewing.file.id),
+            headers: viewing.token ? { Authorization: `Bearer ${viewing.token}` } : undefined,
+          }}
+          resizeMode="contain"
+          style={[styles.photo, { backgroundColor: colors.surfaceMuted }]}
+        />
+      ) : null}
+    </Dialog>
+  );
+  return { open, dialog };
+}
+
 type Props = {
   type: Target;
   id: number;
@@ -98,11 +158,10 @@ type Props = {
 
 /** Photos and documents on a vehicle or job: add, view, delete. */
 export function Attachments({ type, id, title, emptyMessage, files }: Props) {
-  const { colors } = useTheme();
   const toast = useToast();
+  const viewer = useFileViewer();
   const [choosing, setChoosing] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [viewing, setViewing] = useState<{ file: Attachment; token: string | null } | null>(null);
   const [deleting, setDeleting] = useState<Attachment | null>(null);
   const [busy, setBusy] = useState(false);
   const { data, error, retry, reload } = files;
@@ -133,19 +192,6 @@ export function Attachments({ type, id, title, emptyMessage, files }: Props) {
     } finally {
       setUploading(false);
     }
-  };
-
-  const open = async (file: Attachment) => {
-    if (file.mime.startsWith('image/')) {
-      setViewing({ file, token: await getStoredToken() });
-      return;
-    }
-    if (native) {
-      // System viewers can't send the sign-in token. See "Backend recommendations" in DESIGN.md.
-      toast.error('PDFs open in the web version for now.');
-      return;
-    }
-    await Linking.openURL(attachmentDownloadPath(file.id));
   };
 
   const remove = async () => {
@@ -185,16 +231,11 @@ export function Attachments({ type, id, title, emptyMessage, files }: Props) {
       ) : data.length ? (
         <ListGroup>
           {data.map((f) => {
-            const c = CATEGORY[f.category] ?? CATEGORY.other;
+            const c = categoryOf(f);
             return (
               <View key={f.id} style={styles.file}>
                 <View style={styles.fill}>
-                  <ListRow
-                    icon={c.icon}
-                    title={f.original_name}
-                    subtitle={[c.label, formatDate(f.created_at), formatFileSize(f.size), f.caption].filter(Boolean).join(' · ')}
-                    onPress={() => open(f)}
-                  />
+                  <ListRow icon={c.icon} title={f.original_name} subtitle={fileDetails(f)} onPress={() => viewer.open(f)} />
                 </View>
                 <IconButton icon={TrashIcon} label={`Delete ${f.original_name}`} onPress={() => setDeleting(f)} style={styles.trash} />
               </View>
@@ -217,35 +258,7 @@ export function Attachments({ type, id, title, emptyMessage, files }: Props) {
         </ListGroup>
       </Dialog>
 
-      <Dialog
-        visible={!!viewing}
-        title={viewing?.file.original_name ?? ''}
-        onClose={() => setViewing(null)}
-        footer={[
-          native ? null : (
-            <Button
-              key="download"
-              label="Download"
-              icon={DownloadSimpleIcon}
-              variant="secondary"
-              onPress={() => viewing && Linking.openURL(attachmentDownloadPath(viewing.file.id))}
-            />
-          ),
-          <Button key="close" label="Close" onPress={() => setViewing(null)} />,
-        ]}
-      >
-        {viewing ? (
-          <Image
-            accessibilityLabel={viewing.file.caption ?? CATEGORY[viewing.file.category]?.label ?? 'Photo'}
-            source={{
-              uri: attachmentDownloadPath(viewing.file.id),
-              headers: viewing.token ? { Authorization: `Bearer ${viewing.token}` } : undefined,
-            }}
-            resizeMode="contain"
-            style={[styles.photo, { backgroundColor: colors.surfaceMuted }]}
-          />
-        ) : null}
-      </Dialog>
+      {viewer.dialog}
 
       <ConfirmDialog
         visible={!!deleting}
@@ -261,9 +274,50 @@ export function Attachments({ type, id, title, emptyMessage, files }: Props) {
   );
 }
 
+/** Files that were added to this vehicle’s jobs. They are managed on the job, so here they only open. */
+export function JobFiles({ files }: { files: ReturnType<typeof useJobFiles> }) {
+  const viewer = useFileViewer();
+  const { items, total, error, retry } = files;
+  if (!items) return error ? <ErrorState message={error} onRetry={retry} /> : null;
+  if (!items.length) return null;
+  return (
+    <Section title="From jobs">
+      <ListGroup>
+        {items.map((f) => {
+          const job = f.job && `${jobTypeLabel(f.job.type)}, ${formatDate(f.job.performed_on)}`;
+          return (
+            <View key={f.id} style={styles.file}>
+              <View style={styles.fill}>
+                <ListRow
+                  icon={categoryOf(f).icon}
+                  title={f.original_name}
+                  subtitle={[job, fileDetails(f)].filter(Boolean).join('\n')}
+                  subtitleLines={4}
+                  onPress={() => viewer.open(f)}
+                />
+              </View>
+              {f.job ? (
+                <View style={styles.job}>
+                  <TextLink label="Open job" accessibilityLabel={`Open job: ${job}`} href={`/jobs/${f.job.id}`} />
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+      </ListGroup>
+      <ListFooter shown={items.length} total={total} noun={['file', 'files']} hasMore={files.hasMore} loading={files.loadingMore} onMore={files.loadMore} />
+      {viewer.dialog}
+    </Section>
+  );
+}
+
+export const useJobFiles = (vehicleId: number) =>
+  usePagedList((page) => listJobFiles(vehicleId, page), [vehicleId], 'The files from jobs didn’t load.');
+
 const styles = StyleSheet.create({
   file: { flexDirection: 'row', alignItems: 'center' },
   fill: { flex: 1, minWidth: 0 },
   trash: { marginRight: spacing.sm },
+  job: { paddingRight: spacing.lg },
   photo: { width: '100%', height: 360, borderRadius: radius.control },
 });

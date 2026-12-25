@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckCircleIcon, WarningCircleIcon, XIcon } from '@/src/components/ui/icons';
 import { Txt } from '@/src/components/ui/Txt';
+import { useReducedMotion } from '@/src/hooks/useReducedMotion';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { darkColors, elevation, iconSize, motion, radius, spacing } from '@/src/theme/tokens';
 import { errorFeedback, successFeedback } from '@/src/utils/haptics';

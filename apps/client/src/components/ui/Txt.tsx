@@ -31,6 +31,7 @@ type Props = TextProps & {
   tone?: TxtTone;
   /** Renders as a heading for assistive technology. */
   level?: 1 | 2 | 3;
+  ref?: React.Ref<Text>;
 };
 
 /** All text goes through here, so family, size and line height can never drift apart. */

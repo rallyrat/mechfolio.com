@@ -11,6 +11,7 @@ import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { ErrorState, Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
+import { TextLink } from '@/src/components/ui/TextLink';
 import { useToast } from '@/src/components/ui/Toast';
 import { ToggleRow } from '@/src/components/ui/ToggleRow';
 import { Txt } from '@/src/components/ui/Txt';
@@ -21,7 +22,8 @@ import { useResource } from '@/src/hooks/useResource';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { spacing } from '@/src/theme/tokens';
 import { errorMessage } from '@/src/utils/errors';
-import { formatDate, formatDistance, formatQuantity, jobTypeLabel } from '@/src/utils/format';
+import { focusFirstError } from '@/src/utils/focus';
+import { formatDate, formatDistance, formatQuantity, jobTypeLabel, todayIso } from '@/src/utils/format';
 
 const MIN_REASON = 3;
 
@@ -42,7 +44,9 @@ export default function CompleteJobScreen() {
 
   useEffect(() => {
     if (job) setResets(job.resets_service_schedule ?? job.type === 'service');
-  }, [job]);
+    // Only when the job first loads: a refresh must not undo the choice made here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job?.id]);
 
   const trail = [
     { label: 'Jobs', href: '/jobs' },
@@ -64,6 +68,11 @@ export default function CompleteJobScreen() {
   const lowMileage = job.mileage != null && job.mileage < odometer;
   const reasonError = pending.length && reason.trim().length < MIN_REASON ? 'Say why these tasks were left.' : undefined;
 
+  // The API schedules a reminder under the same two conditions.
+  const client = job.client;
+  const optedOut = client?.service_email_preference === 'disabled';
+  const willRemind = !!client?.email && !optedOut;
+
   if (job.status === 'completed' || job.status === 'cancelled') {
     return (
       <Screen width="form">
@@ -77,6 +86,7 @@ export default function CompleteJobScreen() {
     setAsked(true);
     if (reasonError) {
       setError(reasonError);
+      focusFirstError();
       return;
     }
     setSaving(true);
@@ -89,7 +99,13 @@ export default function CompleteJobScreen() {
         mileage_correction_reason: mileageReason.trim() || undefined,
       });
       const next = done.type === 'service' && resets ? done.vehicle?.service_schedule?.next_due_on : null;
-      toast.success(next ? `Job completed. Next service ${formatDate(next)}.` : 'Job completed.');
+      toast.success(
+        !next
+          ? 'Job completed.'
+          : next.slice(0, 10) < todayIso()
+            ? `Job completed. The next service was due ${formatDate(next)}.`
+            : `Job completed. Next service ${formatDate(next)}.`,
+      );
       router.dismissTo(`/jobs/${jobId}`);
     } catch (e) {
       setError(errorMessage(e, 'The job wasn’t completed.'));
@@ -105,6 +121,12 @@ export default function CompleteJobScreen() {
       footer={<FormFooter label="Complete job" onSave={submit} onCancel={goBack} saving={saving} />}
     >
       <ScreenHeader title="Review and complete" subtitle="Once completed, the job can’t be edited." trail={trail} />
+
+      {job.performed_on.slice(0, 10) > todayIso() ? (
+        <Notice tone="warning" title={`This job is dated ${formatDate(job.performed_on)}, which is in the future`}>
+          Go back and change the date before completing it.
+        </Notice>
+      ) : null}
 
       {job.vehicle ? (
         <ListGroup>
@@ -151,7 +173,7 @@ export default function CompleteJobScreen() {
               value={mileageReason}
               onChangeText={setMileageReason}
               placeholder="Last reading was typed wrong"
-              hint="Not needed when this job is older than the last completed one."
+              hint="Not needed for work older than the last completed job, or from before the vehicle was added. The odometer then stays as it is."
             />
           </Panel>
         </Section>
@@ -179,10 +201,29 @@ export default function CompleteJobScreen() {
           <Panel>
             <ToggleRow
               label="Schedule the next service"
-              hint="Counts from this job’s date and sets the client’s reminder. Turn off for partial work."
+              hint={
+                willRemind
+                  ? 'Counts from the latest service and schedules a reminder for the client. Turn off for partial work.'
+                  : 'Counts from the latest service. Turn off for partial work.'
+              }
               value={resets}
               onChange={setResets}
             />
+            {resets && client && !willRemind ? (
+              optedOut ? (
+                <Notice tone="info" title="No reminder for this client">
+                  They opted out of service emails. The next service date is still set.
+                </Notice>
+              ) : (
+                <Notice
+                  tone="warning"
+                  title="No reminder for this client"
+                  action={<TextLink label="Add email" accessibilityLabel="Add an email address for this client" href={`/clients/${client.id}/edit`} />}
+                >
+                  They have no email address. The next service date is still set.
+                </Notice>
+              )
+            ) : null}
           </Panel>
         </Section>
       ) : null}

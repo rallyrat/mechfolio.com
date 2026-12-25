@@ -10,10 +10,11 @@
 
 ## Current gaps
 
-- **Long lists show the first 25 entries.** Clients, vehicles, jobs and reminders are paged by the API, but the app only loads the first page. Search covers everything.
 - **Photos must be JPEG, PNG or WebP, and documents PDF,** up to 15 MB. HEIC files are refused.
-- **No active checklist means no checklist check.** Jobs created without an active template can be completed straight away. The API refuses to turn off the last active template.
+- **Only service jobs start with a checklist.** Repairs, inspections and other jobs start empty, and tasks can be added by hand. One checklist is in use at a time, for all services.
 - **The web app needs the same origin as the API.** In development, use `npm run web`, which includes the proxy.
+- **The first opening on a weak signal takes about 12 seconds.** Measured at 400 kbit/s with an empty cache; a note appears after 3 seconds. Later openings take about 2 seconds, until the next update of the app.
+- **Search doesn't cover archived clients.** They have their own tab under Clients.
 
 ## Not tested yet
 

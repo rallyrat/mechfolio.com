@@ -3,7 +3,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 
 import { IconButton } from '@/src/components/ui/Button';
 import { MagnifyingGlassIcon, XIcon } from '@/src/components/ui/icons';
-import { inputFrame } from '@/src/components/ui/TextField';
+import { describedBy, inputFrame } from '@/src/components/ui/TextField';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { fontFamily, iconSize, spacing } from '@/src/theme/tokens';
 import { colorTransition } from '@/src/theme/web';
@@ -16,23 +16,28 @@ type Props = {
   size?: 'default' | 'large';
   autoFocus?: boolean;
   onSubmit?: () => void;
+  invalid?: boolean;
+  /** Id of the text that explains what is wrong. */
+  messageId?: string;
 };
 
 export const SearchField = forwardRef<TextInput, Props>(function SearchField(
-  { placeholder, value, onChange, size = 'default', autoFocus, onSubmit },
+  { placeholder, value, onChange, size = 'default', autoFocus, onSubmit, invalid, messageId },
   ref,
 ) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const large = size === 'large';
   return (
-    <View style={[styles.frame, inputFrame(colors, { focused }), { minHeight: large ? 54 : 46 }, colorTransition]}>
+    <View style={[styles.frame, inputFrame(colors, { focused, error: invalid }), { minHeight: large ? 54 : 46 }, colorTransition]}>
       <MagnifyingGlassIcon size={large ? iconSize.lg - 2 : iconSize.md} color={focused ? colors.text : colors.subtleText} />
       <TextInput
         ref={ref}
         testID="search-field"
         accessibilityLabel={placeholder}
         role="searchbox"
+        aria-invalid={invalid ? true : undefined}
+        {...describedBy(messageId ?? '', messageId)}
         placeholder={placeholder}
         placeholderTextColor={colors.subtleText}
         selectionColor={colors.accent}

@@ -19,7 +19,7 @@ export function WorkshopBoard() {
         actions={<Button label="New job" icon={PlusIcon} onPress={() => router.push('/jobs/new')} />}
       />
       <OpenJobs workshop={workshop} limit={8} />
-      <NextServices workshop={workshop} limit={5} />
+      <NextServices limit={5} />
     </Screen>
   );
 }

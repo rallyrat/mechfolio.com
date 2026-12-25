@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 
+import { listServicesDue } from '@/src/api/vehicles';
 import { ListGroup, Section } from '@/src/components/ui/List';
+import { ListFooter } from '@/src/components/ui/ListFooter';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { EmptyState, ErrorState } from '@/src/components/ui/States';
 import { TextLink } from '@/src/components/ui/TextLink';
 import type { useWorkshop } from '@/src/features/home/useWorkshop';
-import { JobRow, ReminderRow } from '@/src/features/records/rows';
+import { JobRow, ServiceRow } from '@/src/features/records/rows';
+import { usePagedList } from '@/src/hooks/usePagedList';
 
 type Resource = ReturnType<typeof useWorkshop>;
 
@@ -40,16 +43,30 @@ export function OpenJobs({ workshop, limit }: { workshop: Resource; limit: numbe
   );
 }
 
-export function NextServices({ workshop, limit }: { workshop: Resource; limit: number }) {
-  const { data } = workshop;
-  if (!data?.services.length) return null;
+/** Every vehicle with a service date, the longest overdue first, including clients who get no email. */
+export function NextServices({ limit }: { limit: number }) {
+  const [open, setOpen] = useState(false);
+  const list = usePagedList((page) => listServicesDue({ page }), [], 'Next services didn’t load.');
+  if (!list.items) return list.error ? <ErrorState message={list.error} onRetry={list.retry} /> : null;
+  if (!list.items.length) return null;
+  const shown = open ? list.items : list.items.slice(0, limit);
   return (
     <Section title="Next services" action={<TextLink label="All reminders" href="/reminders" />}>
       <ListGroup>
-        {data.services.slice(0, limit).map((r) => (
-          <ReminderRow key={r.id} reminder={r} show="service" />
+        {shown.map((s) => (
+          <ServiceRow key={s.id} service={s} />
         ))}
       </ListGroup>
+      {list.total > shown.length ? (
+        <ListFooter
+          shown={shown.length}
+          total={list.total}
+          noun={['service', 'services']}
+          hasMore
+          loading={list.loadingMore}
+          onMore={open ? list.loadMore : () => setOpen(true)}
+        />
+      ) : null}
     </Section>
   );
 }

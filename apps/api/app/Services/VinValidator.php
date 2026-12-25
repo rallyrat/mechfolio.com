@@ -4,21 +4,35 @@ namespace App\Services;
 
 final class VinValidator
 {
-    public function isValid(?string $vin): bool
+    /** Regions whose makers must use the check digit: North America, and China. */
+    private const CHECK_DIGIT_REGIONS = ['1', '2', '3', '4', '5', 'L'];
+
+    /** As stored: capitals, without the spaces and hyphens people add to read it. */
+    public function normalize(?string $vin): ?string
     {
-        if ($vin === null || $vin === '') {
-            return true;
-        }
+        $clean = strtoupper(preg_replace('/[\s\-]+/', '', (string) $vin) ?? '');
 
-        $normalized = strtoupper(trim($vin));
-        if (! preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $normalized)) {
-            return false;
-        }
-
-        return $this->checkDigit($normalized);
+        return $clean === '' ? null : $clean;
     }
 
-    private function checkDigit(string $vin): bool
+    /** 17 letters and digits. I, O and Q are never used: they look like 1 and 0. */
+    public function isValid(string $vin): bool
+    {
+        return preg_match('/^[A-HJ-NPR-Z0-9]{17}$/', $vin) === 1;
+    }
+
+    /**
+     * A check digit that doesn't add up, on a vehicle that should have one, is probably a typing mistake.
+     * European makers don't have to use it, so it never refuses a VIN.
+     */
+    public function looksMistyped(string $vin): bool
+    {
+        return $this->isValid($vin)
+            && in_array($vin[0], self::CHECK_DIGIT_REGIONS, true)
+            && ! $this->checkDigitMatches($vin);
+    }
+
+    private function checkDigitMatches(string $vin): bool
     {
         $transliteration = [
             'A' => 1, 'B' => 2, 'C' => 3, 'D' => 4, 'E' => 5, 'F' => 6, 'G' => 7, 'H' => 8,

@@ -2,17 +2,19 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { addChecklistItem, updateChecklistItem } from '@/src/api/jobs';
-import type { ChecklistItemStatus, JobChecklistItem } from '@/src/api/types';
+import type { ChecklistItemStatus, JobChecklistItem, WorkJob } from '@/src/api/types';
 import { CheckIcon, MinusIcon } from '@/src/components/ui/icons';
 import { InlineAdd } from '@/src/components/ui/InlineAdd';
 import { ListGroup, Section } from '@/src/components/ui/List';
 import { SegmentProgress } from '@/src/components/ui/SegmentProgress';
+import { Notice } from '@/src/components/ui/States';
 import { useToast } from '@/src/components/ui/Toast';
 import { Txt } from '@/src/components/ui/Txt';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { radius, spacing } from '@/src/theme/tokens';
 import { colorTransition, type PressState } from '@/src/theme/web';
 import { errorMessage } from '@/src/utils/errors';
+import { formatDate } from '@/src/utils/format';
 import { tapFeedback } from '@/src/utils/haptics';
 import { spacePress } from '@/src/utils/keys';
 
@@ -26,12 +28,14 @@ type Props = {
   jobId: number;
   items: JobChecklistItem[];
   readOnly: boolean;
+  /** Why tasks were left open, on a finished job. */
+  left?: WorkJob['checklist_acknowledgement'];
   /** Receives an updater, so quick taps on several tasks never overwrite each other. */
   onChange: (update: (items: JobChecklistItem[]) => JobChecklistItem[]) => void;
 };
 
 /** Tap anywhere on a task to tick it. N/A is the rarer choice, so it is smaller and to the side. */
-export function Checklist({ jobId, items, readOnly, onChange }: Props) {
+export function Checklist({ jobId, items, readOnly, left, onChange }: Props) {
   const toast = useToast();
   const { total, done, skipped } = countTasks(items);
   const replace = (next: JobChecklistItem) => onChange((all) => all.map((i) => (i.id === next.id ? next : i)));
@@ -70,6 +74,11 @@ export function Checklist({ jobId, items, readOnly, onChange }: Props) {
       }
     >
       <SegmentProgress total={total} done={done} skipped={skipped} />
+      {left ? (
+        <Notice tone="warning" title="Completed with tasks left open">
+          {`“${left.reason}”\n${[left.by, formatDate(left.at)].filter(Boolean).join(', ')}`}
+        </Notice>
+      ) : null}
       {items.length ? (
         <ListGroup>
           {items.map((i) => (

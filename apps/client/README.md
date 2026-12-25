@@ -18,5 +18,7 @@ npx tsc --noEmit   # type check
 | `src/features` | Larger pieces used by several screens |
 | `src/theme` | Colours, type and spacing |
 | `assets/brand` | Logo files |
+| `public` | Files the web server gives out as they are, including the web fonts |
+| `scripts` | `icon-paths.mjs` adds an icon, `subset-fonts.mjs` makes the web fonts |
 
 Read the [design system](../../DESIGN.md) before changing anything visible, and [Setup](../../docs/SETUP.md) for running on a phone.

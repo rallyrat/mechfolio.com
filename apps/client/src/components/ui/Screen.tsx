@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, 
 
 import { CaretLeftIcon, CaretRightIcon } from '@/src/components/ui/icons';
 import { Txt } from '@/src/components/ui/Txt';
+import { usePageTitle } from '@/src/hooks/usePageTitle';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { iconSize, layout, spacing } from '@/src/theme/tokens';
@@ -69,6 +70,8 @@ export function Breadcrumbs({ trail: all, current }: { trail: Crumb[]; current?:
 
 type HeaderProps = {
   title: string;
+  /** For the browser tab, when the title alone doesn’t say which record this is. */
+  pageTitle?: string;
   subtitle?: string;
   trail?: Crumb[];
   /** Page actions. Beside the title on larger screens, below it on phones. */
@@ -80,8 +83,9 @@ type HeaderProps = {
   inlineAction?: boolean;
 };
 
-export function ScreenHeader({ crumb, inlineAction, title, subtitle, trail, actions, badge }: HeaderProps) {
+export function ScreenHeader({ crumb, inlineAction, title, pageTitle, subtitle, trail, actions, badge }: HeaderProps) {
   const { isMobile } = useResponsive();
+  usePageTitle(pageTitle ?? title);
   return (
     <View style={styles.header}>
       {trail ? <Breadcrumbs trail={trail} current={crumb ?? title} /> : null}

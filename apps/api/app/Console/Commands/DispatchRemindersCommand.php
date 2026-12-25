@@ -2,8 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\ReminderDeliveryStatus;
-use App\Models\ReminderDelivery;
 use App\Services\ReminderDispatchService;
 use Illuminate\Console\Command;
 
@@ -11,17 +9,12 @@ class DispatchRemindersCommand extends Command
 {
     protected $signature = 'mechfolio:dispatch-reminders';
 
-    protected $description = 'Claim and process due service reminder deliveries';
+    protected $description = 'Send the service reminders that are due';
 
     public function handle(ReminderDispatchService $service): int
     {
-        $claimed = $service->claimDueBatch();
-        $this->info("Claimed {$claimed} reminder(s).");
-
-        ReminderDelivery::query()
-            ->where('status', ReminderDeliveryStatus::Claimed)
-            ->orderBy('id')
-            ->each(fn (ReminderDelivery $delivery) => $service->processClaimed($delivery));
+        $sent = $service->run();
+        $this->info(ReminderDispatchService::sendingEnabled() ? "Sent {$sent} reminder(s)." : 'Reminder emails are switched off.');
 
         return self::SUCCESS;
     }

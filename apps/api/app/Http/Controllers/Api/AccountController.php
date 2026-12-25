@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\StaffEmails;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -23,7 +24,7 @@ class AccountController extends Controller
         ]);
     }
 
-    public function update(Request $request)
+    public function update(Request $request, StaffEmails $emails)
     {
         $user = $request->user();
         $validated = $request->validate([
@@ -32,6 +33,7 @@ class AccountController extends Controller
             'current_password' => ['required_with:password', 'string'],
         ]);
 
+        $oldName = $user->name;
         if (isset($validated['name'])) {
             $user->name = $validated['name'];
         }
@@ -44,6 +46,13 @@ class AccountController extends Controller
         }
 
         $user->save();
+
+        if ($user->name !== $oldName) {
+            $emails->nameChanged($user, $oldName);
+        }
+        if (isset($validated['password'])) {
+            $emails->passwordChanged($user);
+        }
 
         return ApiResponse::success(['updated' => true]);
     }

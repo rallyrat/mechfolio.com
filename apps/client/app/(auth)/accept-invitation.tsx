@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { acceptInvitation, fetchInvitation } from '@/src/api/auth';
 import { ApiError } from '@/src/api/client';
+import { useAuth } from '@/src/auth/AuthContext';
 import { AuthForm, AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
 import { checkNewPassword, NewPasswordFields } from '@/src/components/auth/NewPasswordFields';
 import { BootScreen } from '@/src/components/brand/BootScreen';
@@ -22,6 +23,7 @@ export default function AcceptInvitationScreen() {
   const { token } = useLocalSearchParams<{ token?: string }>();
   const router = useRouter();
   const toast = useToast();
+  const { isAuthenticated, logout } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [submitting, setSubmitting] = useState(false);
   const { values, set, errors, error, setError, check, fail } = useForm({ password: '', confirmation: '' });
@@ -52,6 +54,8 @@ export default function AcceptInvitationScreen() {
     setSubmitting(true);
     try {
       await acceptInvitation({ token, password: values.password, password_confirmation: values.confirmation });
+      // Someone else, like the manager who sent it, may be signed in on this browser.
+      if (isAuthenticated) await logout();
       toast.success('Account ready. Sign in to start.');
       router.replace('/(auth)/login');
     } catch (e) {

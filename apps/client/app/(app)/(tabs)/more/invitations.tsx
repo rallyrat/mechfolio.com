@@ -23,6 +23,7 @@ import { formatDate } from '@/src/utils/format';
 function stateOf(i: Invitation): { label: string; tone: StatusTone; detail: string; open: boolean } {
   if (i.accepted_at) return { label: 'Accepted', tone: 'success', detail: `Joined ${formatDate(i.accepted_at)}`, open: false };
   if (i.revoked_at) return { label: 'Withdrawn', tone: 'muted', detail: `Withdrawn ${formatDate(i.revoked_at)}`, open: false };
+  if (!i.sent_at) return { label: 'Not sent', tone: 'error', detail: 'The email didn’t go out. Check the address, then send it again.', open: true };
   if (new Date(i.expires_at) < new Date()) return { label: 'Expired', tone: 'warning', detail: `Expired ${formatDate(i.expires_at)}`, open: true };
   return { label: 'Waiting', tone: 'info', detail: `Expires ${formatDate(i.expires_at)}`, open: true };
 }
@@ -45,8 +46,7 @@ export default function InvitationsScreen() {
     setBusy('new');
     try {
       const email = values.email.trim();
-      await createInvitation({ email, name: values.name.trim() });
-      toast.success(`Invitation sent to ${email}.`);
+      report(await createInvitation({ email, name: values.name.trim() }), `Invitation sent to ${email}.`);
       reset({ name: '', email: '' });
       await reload();
     } catch (e) {
@@ -56,11 +56,16 @@ export default function InvitationsScreen() {
     }
   };
 
-  const act = async (i: Invitation, run: (id: number) => Promise<void>, done: string, failed: string) => {
+  /** The invitation is saved either way, but its email can fail. */
+  const report = (saved: Invitation | void, done: string) => {
+    if (saved && !saved.sent_at) toast.error(`The invitation is saved, but the email to ${saved.email} didn’t go out. Send it again in a few minutes.`);
+    else toast.success(done);
+  };
+
+  const act = async (i: Invitation, run: (id: number) => Promise<Invitation | void>, done: string, failed: string) => {
     setBusy(i.id);
     try {
-      await run(i.id);
-      toast.success(done);
+      report(await run(i.id), done);
       await reload();
     } catch (e) {
       toast.error(errorMessage(e, failed));

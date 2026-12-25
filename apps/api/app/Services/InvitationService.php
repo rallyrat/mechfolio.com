@@ -7,17 +7,47 @@ use App\Models\Invitation;
 use App\Models\User;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 final class InvitationService
 {
-    public function create(User $inviter, string $email, string $name): array
+    /**
+     * Replaces any invitation this person still has open.
+     *
+     * @return array{invitation: Invitation, token: string}
+     */
+    public function invite(User $inviter, string $email, string $name): array
+    {
+        $email = User::normalizeEmail($email);
+        $this->assertNoAccount($email);
+
+        return DB::transaction(function () use ($inviter, $email, $name) {
+            Invitation::query()
+                ->where('email', $email)
+                ->whereNull('accepted_at')
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+
+            return $this->create($inviter, $email, $name);
+        });
+    }
+
+    private function assertNoAccount(string $email): void
+    {
+        $account = User::query()->where('email', $email)->first();
+        if ($account !== null) {
+            throw new InvalidArgumentException($account->is_active
+                ? 'This person already has an account.'
+                : 'This person’s account is switched off. Reactivate them in Team instead.');
+        }
+    }
+
+    private function create(User $inviter, string $email, string $name): array
     {
         $plainToken = Str::random(64);
         $invitation = Invitation::query()->create([
-            'email' => mb_strtolower(trim($email)),
+            'email' => $email,
             'name' => trim($name),
             'token_hash' => hash('sha256', $plainToken),
             'invited_by' => $inviter->id,
@@ -33,9 +63,7 @@ final class InvitationService
             throw new InvalidArgumentException('Invitation already accepted.');
         }
 
-        $invitation->update(['revoked_at' => now()]);
-
-        return $this->create($inviter, $invitation->email, $invitation->name);
+        return $this->invite($inviter, $invitation->email, $invitation->name);
     }
 
     public function revoke(Invitation $invitation): void

@@ -21,6 +21,7 @@ final class ApiResponse
         array $errors = [],
         ?string $code = null,
         int $status = 400,
+        mixed $matches = [],
     ): JsonResponse {
         $payload = ['message' => $message];
         if ($errors !== []) {
@@ -29,8 +30,19 @@ final class ApiResponse
         if ($code !== null) {
             $payload['code'] = $code;
         }
+        if ($matches !== []) {
+            $payload['matches'] = $matches;
+        }
 
         return response()->json($payload, $status);
+    }
+
+    /**
+     * Nothing was saved: records like it exist already. The same request with `accept_duplicate` saves it anyway.
+     */
+    public static function possibleDuplicate(string $message, mixed $matches): JsonResponse
+    {
+        return response()->json(['message' => $message, 'code' => 'possible_duplicate', 'matches' => $matches], 422);
     }
 
     public static function versionConflict(string $message = 'Record was updated by someone else.'): JsonResponse

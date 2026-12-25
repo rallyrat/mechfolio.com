@@ -44,6 +44,14 @@ class Client extends Model
         return $query->whereNull('archived_at');
     }
 
+    /** Why nothing new can be added for this client, or null. */
+    public function reasonClosed(): ?string
+    {
+        return $this->archived_at === null
+            ? null
+            : "{$this->fullName()} is archived. A manager can restore them from their client page.";
+    }
+
     public function fullName(): string
     {
         return trim($this->first_name.' '.$this->surname);

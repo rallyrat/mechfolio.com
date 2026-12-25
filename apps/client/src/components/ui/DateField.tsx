@@ -1,15 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button, IconButton } from '@/src/components/ui/Button';
 import { Dialog } from '@/src/components/ui/ConfirmDialog';
 import { CalendarBlankIcon, CaretLeftIcon, CaretRightIcon } from '@/src/components/ui/icons';
-import { Field, inputFrame } from '@/src/components/ui/TextField';
+import { describedBy, Field, inputFrame } from '@/src/components/ui/TextField';
 import { Txt } from '@/src/components/ui/Txt';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { iconSize, radius, spacing } from '@/src/theme/tokens';
 import { colorTransition, type PressState } from '@/src/theme/web';
+import { markInvalid } from '@/src/utils/focus';
 import { addDaysIso, formatDate, todayIso } from '@/src/utils/format';
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -38,18 +39,21 @@ export function DateField({ label, value, onChange, error, hint, required }: Pro
   const { colors } = useTheme();
   const { controlHeight } = useResponsive();
   const [open, setOpen] = useState(false);
+  const messageId = `date-message-${useId()}`;
   const choose = (next: string) => {
     onChange(next);
     setOpen(false);
   };
 
   return (
-    <Field label={label} error={error} hint={hint} required={required}>
+    <Field label={label} error={error} hint={hint} required={required} messageId={messageId}>
       <Pressable
         testID={`field-${label.replace(/\s+/g, '-').toLowerCase()}`}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${value ? formatDate(value) : 'not set'}`}
         accessibilityHint="Opens a calendar"
+        {...describedBy(messageId, error || hint)}
+        {...(error ? markInvalid : null)}
         onPress={() => setOpen(true)}
         style={[styles.field, inputFrame(colors, { error: !!error, focused: open }), { minHeight: Math.max(controlHeight, 44) }]}
       >

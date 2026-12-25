@@ -78,7 +78,7 @@ class MechfolioDomainTest extends TestCase
     {
         $developer = $this->developer();
         $service = app(InvitationService::class);
-        $first = $service->create($developer, 'invite@example.com', 'Invitee');
+        $first = $service->invite($developer, 'invite@example.com', 'Invitee');
         $second = $service->resend($first['invitation'], $developer);
 
         $this->getJson('/api/invitations/'.$first['token'])->assertNotFound();
@@ -234,10 +234,9 @@ class MechfolioDomainTest extends TestCase
         ]);
 
         $dispatch = app(ReminderDispatchService::class);
-        $first = $dispatch->enqueueForSchedule($schedule, $client, $client->email);
-        $second = $dispatch->enqueueForSchedule($schedule, $client, $client->email);
+        $dispatch->syncVehicle($vehicle->id);
+        $dispatch->syncVehicle($vehicle->id);
 
-        $this->assertSame($first->id, $second->id);
         $this->assertSame(1, ReminderDelivery::query()->count());
     }
 

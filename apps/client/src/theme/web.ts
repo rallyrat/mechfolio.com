@@ -16,3 +16,9 @@ export const colorTransition = webStyle({
 
 /** react-native-web adds hovered to the Pressable state. */
 export type PressState = { pressed: boolean; hovered?: boolean };
+
+/**
+ * For lists that cut off what sticks out of them. Rows reach the edge, so their focus ring is drawn
+ * inside instead of outside. See [data-edge] in app/+html.tsx.
+ */
+export const edgeToEdge: object = Platform.OS === 'web' ? { dataSet: { edge: 'true' } } : {};

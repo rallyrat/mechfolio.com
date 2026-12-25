@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import type { JobStatus, NextServiceStatus, ReminderDeliveryStatus } from '@/src/api/types';
+import type { JobStatus, NextServiceStatus, ReminderDelivery, ReminderDeliveryStatus } from '@/src/api/types';
 import {
   CheckCircleIcon,
   CircleDashedIcon,
@@ -15,13 +15,13 @@ import {
 import { Txt } from '@/src/components/ui/Txt';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { radius } from '@/src/theme/tokens';
-import { jobStatusLabel, reminderStatusLabel } from '@/src/utils/format';
+import { isReminderOverdue, jobStatusLabel, reminderStatusLabel } from '@/src/utils/format';
 
 export type StatusTone = 'success' | 'warning' | 'error' | 'info' | 'muted';
 
 type Props =
   | { kind: 'job'; status: JobStatus }
-  | { kind: 'reminder'; status: ReminderDeliveryStatus }
+  | { kind: 'reminder'; reminder: Pick<ReminderDelivery, 'status' | 'due_on' | 'next_attempt_at'> }
   | { kind: 'service'; status: NextServiceStatus }
   | { kind: 'custom'; label: string; tone: StatusTone; icon?: Icon };
 
@@ -39,6 +39,8 @@ const REMINDER: Record<ReminderDeliveryStatus, { tone: StatusTone; icon: Icon }>
   needs_attention: { tone: 'warning', icon: WarningIcon },
   cancelled: { tone: 'muted', icon: ProhibitIcon },
 };
+const OVERDUE: { tone: StatusTone; icon: Icon; label: string } = { tone: 'error', icon: WarningCircleIcon, label: 'Overdue' };
+const RETRYING: { tone: StatusTone; icon: Icon; label: string } = { tone: 'warning', icon: ClockIcon, label: 'Trying again' };
 const SERVICE: Record<NextServiceStatus, { tone: StatusTone; icon: Icon; label: string }> = {
   overdue: { tone: 'error', icon: WarningCircleIcon, label: 'Service overdue' },
   due_soon: { tone: 'warning', icon: ClockIcon, label: 'Service due soon' },
@@ -53,7 +55,11 @@ export function StatusBadge(props: Props) {
     props.kind === 'job'
       ? { ...JOB[props.status], label: jobStatusLabel(props.status) }
       : props.kind === 'reminder'
-        ? { ...REMINDER[props.status], label: reminderStatusLabel(props.status) }
+        ? isReminderOverdue(props.reminder)
+          ? OVERDUE
+          : props.reminder.next_attempt_at
+            ? RETRYING
+            : { ...REMINDER[props.reminder.status], label: reminderStatusLabel(props.reminder.status) }
         : props.kind === 'service'
           ? SERVICE[props.status]
           : props;

@@ -1,9 +1,10 @@
 import React from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/src/components/ui/Button';
 import { Txt } from '@/src/components/ui/Txt';
+import { useReducedMotion } from '@/src/hooks/useReducedMotion';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { elevation, radius, spacing } from '@/src/theme/tokens';
@@ -19,7 +20,10 @@ type SheetProps = {
 /** Centred dialog on larger screens, bottom sheet within thumb reach on phones. */
 export function Dialog({ visible, title, onClose, children, footer }: SheetProps) {
   const { colors } = useTheme();
-  const { isMobile } = useResponsive();
+  const { isMobile, height } = useResponsive();
+  const insets = useSafeAreaInsets();
+  // A phone held sideways.
+  const short = height < 480;
   const reduced = useReducedMotion();
   return (
     <Modal
@@ -31,7 +35,7 @@ export function Dialog({ visible, title, onClose, children, footer }: SheetProps
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.root, isMobile ? styles.rootMobile : styles.rootCentre, { backgroundColor: colors.scrim }]}
+        style={[styles.root, isMobile ? styles.rootMobile : styles.rootCentre, short && styles.rootShort, { backgroundColor: colors.scrim }]}
       >
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -47,6 +51,8 @@ export function Dialog({ visible, title, onClose, children, footer }: SheetProps
           style={[
             styles.card,
             isMobile ? styles.cardMobile : styles.cardCentre,
+            short && styles.cardShort,
+            { maxHeight: height - insets.top - (short ? spacing.lg : spacing.xxl) },
             elevation.overlay,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
@@ -54,7 +60,10 @@ export function Dialog({ visible, title, onClose, children, footer }: SheetProps
           <Txt variant="heading" level={2}>
             {title}
           </Txt>
-          {children}
+          {/* The title and the buttons stay in view when the rest doesn’t fit. */}
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
           {footer ? <View style={[styles.actions, isMobile && styles.actionsMobile]}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
@@ -120,6 +129,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
   },
   cardCentre: { width: '100%', maxWidth: 440, padding: spacing.xl, borderRadius: radius.sheet },
+  cardShort: { paddingVertical: spacing.md, gap: spacing.sm },
+  rootShort: { padding: spacing.sm },
+  // The extra 4 px around it leave room for focus rings, which a scroll area cuts off.
+  body: { flexGrow: 0, flexShrink: 1, margin: -4 },
+  bodyContent: { gap: spacing.md, padding: 4 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.sm },
   actionsMobile: { flexDirection: 'column' },
 });

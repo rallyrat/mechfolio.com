@@ -14,7 +14,7 @@ import { ErrorState, Notice } from '@/src/components/ui/States';
 import { useToast } from '@/src/components/ui/Toast';
 import { Txt } from '@/src/components/ui/Txt';
 import { checkClient, ClientFields, clientValues, emptyClient } from '@/src/features/records/ClientFields';
-import { nullable, useForm } from '@/src/hooks/useForm';
+import { conflictMessage, nullable, useForm } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 import { errorMessage } from '@/src/utils/errors';
@@ -32,7 +32,7 @@ export default function EditClientScreen() {
   const [confirming, setConfirming] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const form = useForm(emptyClient);
-  const { values, reset, check, fail, error, setError, dirty } = form;
+  const { values, reset, merge, check, fail, error, setError, dirty } = form;
   const { dialog, release } = useUnsavedChanges(dirty);
 
   const load = useCallback(async () => {
@@ -51,8 +51,13 @@ export default function EditClientScreen() {
   }, [load]);
 
   const conflict = async () => {
-    await load();
-    setError('Someone else changed this client. Their version is shown now; make your changes again.');
+    try {
+      const c = await getClient(clientId);
+      setClient(c);
+      setError(conflictMessage('client', merge(clientValues(c))));
+    } catch (e) {
+      fail(e, 'Someone else changed this client, and their version didn’t load.');
+    }
   };
 
   const save = async () => {
@@ -107,7 +112,7 @@ export default function EditClientScreen() {
           <ConfirmDialog
             visible={confirming}
             title={`Archive ${name}?`}
-            message="They disappear from search and lists. Vehicles and job history are kept."
+            message="They leave search and lists, get no more reminders, and can’t be given new jobs or vehicles. Their history is kept, and a manager can restore them."
             confirmLabel="Archive"
             destructive
             loading={archiving}
@@ -132,7 +137,7 @@ export default function EditClientScreen() {
             <Section title="Archive">
               <Panel>
                 <Txt variant="secondary" tone="muted">
-                  For clients who no longer use the garage. Their history is kept.
+                  For clients who no longer use the garage. Their history is kept, and a manager can restore them.
                 </Txt>
                 <Button label="Archive client" variant="dangerGhost" onPress={() => setConfirming(true)} style={{ alignSelf: 'flex-start', marginLeft: -16 }} />
               </Panel>

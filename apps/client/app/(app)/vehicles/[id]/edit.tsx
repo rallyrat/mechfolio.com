@@ -9,9 +9,10 @@ import { Screen, ScreenHeader } from '@/src/components/ui/Screen';
 import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { ErrorState, Notice } from '@/src/components/ui/States';
 import { useToast } from '@/src/components/ui/Toast';
+import { OpenTaken, plateTakenIn, type TakenPlate } from '@/src/features/records/DuplicateNotice';
 import { useVehicle } from '@/src/features/vehicles/VehicleContext';
 import { checkVehicle, emptyVehicle, updatePayload, vehicleAlias, VehicleFields, vehicleValues } from '@/src/features/vehicles/VehicleFields';
-import { useForm } from '@/src/hooks/useForm';
+import { conflictMessage, useForm } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 import { errorMessage } from '@/src/utils/errors';
@@ -26,8 +27,9 @@ export default function EditVehicleScreen() {
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [taken, setTaken] = useState<TakenPlate | null>(null);
   const form = useForm(emptyVehicle);
-  const { values, reset, check, fail, error, setError, dirty } = form;
+  const { values, reset, merge, check, fail, error, setError, dirty } = form;
   const { dialog, release } = useUnsavedChanges(dirty);
 
   const load = useCallback(async () => {
@@ -45,19 +47,31 @@ export default function EditVehicleScreen() {
     load();
   }, [load]);
 
-  const save = async () => {
-    if (!vehicle || !check(checkVehicle(values))) return;
-    setSaving(true);
+  const conflict = async () => {
     try {
-      await updateVehicle(vehicleId, { ...updatePayload(values), version: vehicle.version });
+      const v = await getVehicle(vehicleId);
+      setVehicle(v);
+      setError(conflictMessage('vehicle', merge(vehicleValues(v))));
+    } catch (e) {
+      fail(e, 'Someone else changed this vehicle, and their version didn’t load.');
+    }
+  };
+
+  const save = async () => {
+    if (!vehicle || !check(checkVehicle(values, vehicle))) return;
+    setSaving(true);
+    setTaken(null);
+    try {
+      const { warning } = await updateVehicle(vehicleId, { ...updatePayload(values, vehicle), version: vehicle.version });
       await reloadRecord();
-      toast.success('Vehicle updated.');
+      toast.success(['Vehicle updated.', warning].filter(Boolean).join(' '));
       release(() => (router.canGoBack() ? router.back() : router.replace(`/vehicles/${vehicleId}`)));
     } catch (e) {
-      if (e instanceof ApiError && e.isVersionConflict) {
-        await load();
-        setError('Someone else changed this vehicle. Their version is shown now; make your changes again.');
-      } else fail(e, 'The changes weren’t saved.', vehicleAlias);
+      if (e instanceof ApiError && e.isVersionConflict) await conflict();
+      else {
+        setTaken(plateTakenIn(e));
+        fail(e, 'The changes weren’t saved.', vehicleAlias);
+      }
     } finally {
       setSaving(false);
     }
@@ -68,7 +82,7 @@ export default function EditVehicleScreen() {
     <Screen
       width="form"
       overlay={dialog}
-      notice={error ? <Notice tone="error">{error}</Notice> : undefined}
+      notice={error ? <Notice tone="error" action={taken ? <OpenTaken vehicle={taken} /> : undefined}>{error}</Notice> : undefined}
       footer={vehicle ? <FormFooter label="Save changes" onSave={save} onCancel={goBack} saving={saving} disabled={!dirty} /> : undefined}
     >
       <ScreenHeader
@@ -80,7 +94,7 @@ export default function EditVehicleScreen() {
         ]}
       />
       {vehicle ? (
-        <VehicleFields form={form} unit={vehicle.odometer_unit} />
+        <VehicleFields form={form} unit={vehicle.odometer_unit} reading={vehicle.odometer_value} />
       ) : loadError ? (
         <ErrorState message={loadError} onRetry={load} />
       ) : (

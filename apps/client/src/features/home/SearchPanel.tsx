@@ -14,9 +14,11 @@ import { TextLink } from '@/src/components/ui/TextLink';
 import { Txt } from '@/src/components/ui/Txt';
 import { NextServices, OpenJobs } from '@/src/features/home/WorkshopSections';
 import { useWorkshop } from '@/src/features/home/useWorkshop';
+import { MoreMatches } from '@/src/features/records/MoreMatches';
 import { ClientRow, VehicleRow } from '@/src/features/records/rows';
 import { useSearch } from '@/src/hooks/useSearch';
 import { spacing } from '@/src/theme/tokens';
+import { keepSearchText } from '@/src/utils/searchText';
 
 type Props = {
   /** Set when shown beside the record it opens (desktop). */
@@ -100,7 +102,7 @@ function MobileBoard() {
   return (
     <>
       <OpenJobs workshop={workshop} limit={4} />
-      <NextServices workshop={workshop} limit={3} />
+      <NextServices limit={3} />
     </>
   );
 }
@@ -154,6 +156,7 @@ function Results({ query, search, vehicleHref, selectedVehicleId }: ListProps & 
               <VehicleRow key={v.id} vehicle={v} href={vehicleHref(v.id)} selected={selectedVehicleId === v.id} />
             ))}
           </ListGroup>
+          {result.vehicles_has_more ? <MoreMatches shown={vehicles.length} /> : null}
         </Section>
       ) : null}
       {clients.length ? (
@@ -163,6 +166,7 @@ function Results({ query, search, vehicleHref, selectedVehicleId }: ListProps & 
               <ClientRow key={c.id} client={c} href={`/clients/${c.id}`} />
             ))}
           </ListGroup>
+          {result.clients_has_more ? <MoreMatches shown={clients.length} /> : null}
         </Section>
       ) : null}
     </View>
@@ -178,7 +182,7 @@ function NoMatches({ query, result }: { query: string; result: SearchResult }) {
       label="Add client"
       icon={PlusIcon}
       variant={plate ? 'secondary' : 'primary'}
-      onPress={() => router.push({ pathname: '/clients/new', params: plate ? {} : { hint: query } })}
+      onPress={() => router.push({ pathname: '/clients/new', params: plate ? {} : { search: keepSearchText(query) } })}
     />
   );
   return (
@@ -195,7 +199,7 @@ function NoMatches({ query, result }: { query: string; result: SearchResult }) {
             <Button
               label={`Add vehicle ${plate}`}
               icon={PlusIcon}
-              onPress={() => router.push({ pathname: '/vehicles/new', params: { plate } })}
+              onPress={() => router.push({ pathname: '/vehicles/new', params: { plate: keepSearchText(plate) } })}
             />
             {addClient}
           </>

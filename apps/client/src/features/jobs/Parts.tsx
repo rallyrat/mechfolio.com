@@ -38,6 +38,10 @@ export function Parts({ jobId, parts, readOnly, onChange }: Props) {
       setError('Enter an amount.');
       return;
     }
+    if (amount > 99_999) {
+      setError('Up to 99,999.');
+      return;
+    }
     setBusy(true);
     try {
       const part = await addJobPart(jobId, { description: name.trim(), quantity: amount });

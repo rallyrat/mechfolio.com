@@ -27,13 +27,16 @@ export class ApiError extends Error {
   status: number;
   errors?: Record<string, string[]>;
   code?: string;
+  /** With `possible_duplicate` and `plate_taken`: the records that are already there. */
+  matches?: unknown[];
 
-  constructor(message: string, status: number, errors?: Record<string, string[]>, code?: string) {
+  constructor(message: string, status: number, errors?: Record<string, string[]>, code?: string, matches?: unknown[]) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.errors = errors;
     this.code = code;
+    this.matches = matches;
   }
 
   get isVersionConflict(): boolean {
@@ -53,11 +56,11 @@ export async function ensureCsrfCookie(force = false): Promise<void> {
   if (!force && csrfReady) return;
   if (csrfPromise) return csrfPromise;
   csrfPromise = (async () => {
-    await fetch(sanctumCsrfUrl(), {
+    const response = await fetch(sanctumCsrfUrl(), {
       method: 'GET',
       credentials: 'include',
     });
-    csrfReady = true;
+    csrfReady = response.ok;
   })().finally(() => {
     csrfPromise = null;
   });
@@ -112,10 +115,20 @@ async function buildHeaders(jsonBody: boolean, extra?: HeadersInit): Promise<Hea
   return headers;
 }
 
-let onSessionEnded: (() => void) | null = null;
+/** The answer to GET /account that the page asked for before the app had loaded (app/+html.tsx). Used once. */
+async function takeEarlyAccount(): Promise<Response | null> {
+  if (typeof window === 'undefined') return null;
+  const page = window as { __account?: Promise<Response | null> };
+  const early = page.__account;
+  page.__account = undefined;
+  const response = (await early) ?? null;
+  return response && (response.ok || response.status === 401) ? response : null;
+}
 
-/** Called when loading data shows that the sign-in is no longer valid. */
-export function setSessionEndedHandler(handler: (() => void) | null): void {
+let onSessionEnded: ((whileLoading: boolean) => void) | null = null;
+
+/** Called when a request shows that the sign-in is no longer valid: while loading data, or while saving. */
+export function setSessionEndedHandler(handler: ((whileLoading: boolean) => void) | null): void {
   onSessionEnded = handler;
 }
 
@@ -125,22 +138,25 @@ export type RequestOptions = {
   formData?: FormData;
   signal?: AbortSignal;
   auth?: boolean;
+  /** Lets the server recognise the same create request sent twice. */
+  requestKey?: string;
 };
 
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<ApiEnvelope<T>> {
-  const { method = 'GET', body, formData, signal, auth = true } = options;
+  const { method = 'GET', body, formData, signal, auth = true, requestKey } = options;
 
-  if (auth && Platform.OS === 'web') {
+  // Reading needs no CSRF token, so opening the app doesn’t wait for one.
+  if (auth && Platform.OS === 'web' && method !== 'GET') {
     await ensureCsrfCookie();
   }
 
   const send = async () => {
     const init: RequestInit = {
       method,
-      headers: await buildHeaders(body !== undefined && !formData),
+      headers: await buildHeaders(body !== undefined && !formData, requestKey ? { 'Idempotency-Key': requestKey } : undefined),
       signal,
       credentials: Platform.OS === 'web' ? 'include' : 'omit',
     };
@@ -149,7 +165,8 @@ export async function apiRequest<T>(
     return fetch(apiUrl(path), init);
   };
 
-  let response = await send();
+  const early = method === 'GET' && path === '/account' ? await takeEarlyAccount() : null;
+  let response = early ?? (await send());
   // The CSRF cookie outlived its session. Nothing was processed, so one retry with a new one is safe.
   if (response.status === 419 && Platform.OS === 'web') {
     await ensureCsrfCookie(true);
@@ -166,14 +183,14 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    // A failed save stays on its form, so nothing typed is lost. See errorMessage.
-    if (response.status === 401 && method === 'GET') onSessionEnded?.();
+    if (response.status === 401 && !path.startsWith('/auth/')) onSessionEnded?.(method === 'GET');
     const errBody = (parsed ?? { message: response.statusText }) as ApiErrorBody;
     throw new ApiError(
       errBody.message || 'Request failed',
       response.status,
       errBody.errors,
       errBody.code,
+      errBody.matches,
     );
   }
 

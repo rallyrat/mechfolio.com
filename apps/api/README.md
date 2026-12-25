@@ -15,7 +15,7 @@ php artisan serve
 | `app/Http/Controllers/Api` | Endpoints, listed in `routes/api.php` |
 | `app/Services` | Business rules: jobs, mileage, service schedules, reminders, attachments |
 | `app/Policies` | Who may do what |
-| `app/Console/Commands` | `mechfolio:create-developer` and `mechfolio:dispatch-reminders` |
+| `app/Console/Commands` | `mechfolio:create-developer`, `mechfolio:dispatch-reminders` and `mechfolio:sync-reminders` |
 | `tests/Feature` | API tests. They need a PostgreSQL database named `mechfolio_test` |
 
 ```bash

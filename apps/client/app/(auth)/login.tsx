@@ -1,19 +1,23 @@
-import { useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, type TextInput } from 'react-native';
 
 import { ApiError } from '@/src/api/client';
 import { useAuth } from '@/src/auth/AuthContext';
 import { AuthForm, AuthScreenLayout } from '@/src/components/auth/AuthScreenLayout';
+import { UnreachableScreen } from '@/src/components/auth/UnreachableScreen';
+import { BootScreen } from '@/src/components/brand/BootScreen';
 import { Button } from '@/src/components/ui/Button';
 import { Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
 import { Txt } from '@/src/components/ui/Txt';
 import { isEmail, useForm } from '@/src/hooks/useForm';
 import { useLinkProps } from '@/src/utils/links';
+import { pageAfterSignIn } from '@/src/utils/routes';
 
 export default function LoginScreen() {
-  const { login } = useAuth();
+  const { login, loading: starting, unreachable, isAuthenticated } = useAuth();
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const router = useRouter();
   const link = useLinkProps();
   const passwordRef = useRef<TextInput>(null);
@@ -30,8 +34,8 @@ export default function LoginScreen() {
     if (!ok) return;
     setLoading(true);
     try {
-      const user = await login(values.email, values.password, true);
-      router.replace(user.is_active ? '/(app)/search' : '/(auth)/deactivated');
+      // Being signed in moves on to the page they came for, below.
+      await login(values.email, values.password, true);
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) {
         router.replace('/(auth)/deactivated');
@@ -45,6 +49,10 @@ export default function LoginScreen() {
       setLoading(false);
     }
   };
+
+  if (starting) return <BootScreen />;
+  if (unreachable) return <UnreachableScreen />;
+  if (isAuthenticated) return <Redirect href={pageAfterSignIn(next)} />;
 
   return (
     <AuthScreenLayout title="Sign in" subtitle="Your garage’s vehicles, jobs and service reminders.">

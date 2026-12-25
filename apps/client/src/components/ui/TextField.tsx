@@ -14,11 +14,17 @@ type FieldProps = {
   error?: string;
   hint?: string;
   labelId?: string;
+  /** Id for the line of help or error. Give the control the same id through `describedBy`. */
+  messageId?: string;
   children: React.ReactNode;
 };
 
+/** Ties a control to its line of help or error, so a screen reader reads both. Web only; ignored elsewhere. */
+export const describedBy = (messageId: string, message: string | undefined): object =>
+  message ? { 'aria-describedby': messageId } : {};
+
 /** Label, control, then one line of help or error. Shared by every kind of input. */
-export function Field({ label, required, error, hint, labelId, children }: FieldProps) {
+export function Field({ label, required, error, hint, labelId, messageId, children }: FieldProps) {
   const { colors } = useTheme();
   return (
     <View style={styles.wrap}>
@@ -30,12 +36,12 @@ export function Field({ label, required, error, hint, labelId, children }: Field
       {error ? (
         <View style={styles.message} accessibilityLiveRegion="polite">
           <WarningCircleIcon size={iconSize.sm} color={colors.error} weight="fill" style={styles.messageIcon} />
-          <Txt variant="secondary" tone="error" style={styles.messageText}>
+          <Txt variant="secondary" tone="error" style={styles.messageText} nativeID={messageId}>
             {error}
           </Txt>
         </View>
       ) : hint ? (
-        <Txt variant="secondary" tone="muted">
+        <Txt variant="secondary" tone="muted" nativeID={messageId}>
           {hint}
         </Txt>
       ) : null}
@@ -86,9 +92,10 @@ export const TextField = forwardRef<TextInput, Props>(function TextField(
   const uid = useId();
   const slug = rest.nativeID ?? label.replace(/\s+/g, '-').toLowerCase();
   const labelId = `${slug}-label-${uid}`;
+  const messageId = `${slug}-message-${uid}`;
 
   return (
-    <Field label={label} required={required} error={error} hint={hint} labelId={labelId}>
+    <Field label={label} required={required} error={error} hint={hint} labelId={labelId} messageId={messageId}>
       <View
         style={[
           styles.frame,
@@ -105,6 +112,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField(
           accessibilityLabel={required ? `${label}, required` : label}
           aria-invalid={error ? true : undefined}
           aria-required={required}
+          {...describedBy(messageId, error || hint)}
           placeholderTextColor={colors.subtleText}
           selectionColor={colors.accent}
           editable={editable}

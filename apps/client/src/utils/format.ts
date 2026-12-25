@@ -98,13 +98,9 @@ export function reminderStatusLabel(status: ReminderDeliveryStatus): string {
   }
 }
 
-export type ReminderBucket = 'upcoming' | 'overdue' | 'needs_attention' | 'closed';
-
-/** Which list a reminder belongs in. Dates arrive as full ISO timestamps, so compare the day only. */
-export function reminderFilterBucket(r: ReminderDelivery): ReminderBucket {
-  if (r.status === 'needs_attention' || r.status === 'failed') return 'needs_attention';
-  if (r.status === 'accepted' || r.status === 'cancelled') return 'closed';
-  return r.due_on.slice(0, 10) < todayIso() ? 'overdue' : 'upcoming';
+/** The service date passed and no email went out. */
+export function isReminderOverdue(r: Pick<ReminderDelivery, 'status' | 'due_on'>): boolean {
+  return r.status !== 'accepted' && r.status !== 'cancelled' && r.due_on.slice(0, 10) < todayIso();
 }
 
 export function fieldErrors(errors?: Record<string, string[]>): Record<string, string> {

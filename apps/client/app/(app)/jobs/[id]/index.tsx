@@ -39,25 +39,34 @@ export default function JobDetailScreen() {
   const toast = useToast();
   const { isDeveloper } = useAuth();
   const { isWide, isMobile } = useResponsive();
-  const { data: job, setData: setJob, error, retry, reload, refresh, refreshing } = useResource(() => getJob(jobId), [jobId], 'This job didn’t load.');
+  const { data: job, setData: setJob, error, retry, refresh, refreshing } = useResource(() => getJob(jobId), [jobId], 'This job didn’t load.');
   const files = useAttachments('work_job', jobId);
   const [notes, setNotes] = useState('');
+  const [theirNotes, setTheirNotes] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Task | null>(null);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
-  // Follow the saved notes, unless something is being typed.
+  // Follow the saved notes, unless something is being typed. Then show both and let the person choose.
   const savedNotes = job?.notes ?? '';
   const lastSaved = useRef('');
+  const typed = useRef(notes);
   useEffect(() => {
-    // Read the ref now: state updaters run later, after it has moved on.
+    typed.current = notes;
+  });
+  useEffect(() => {
     const previous = lastSaved.current;
+    if (savedNotes === previous) return;
     lastSaved.current = savedNotes;
-    setNotes((current) => (current === previous ? savedNotes : current));
+    if (typed.current === previous || typed.current === savedNotes) {
+      setNotes(savedNotes);
+      setTheirNotes(null);
+    } else setTheirNotes(savedNotes);
   }, [savedNotes]);
 
   const readOnly = job?.status === 'completed' || job?.status === 'cancelled';
-  const notesDirty = !!job && !readOnly && notes !== savedNotes;
+  const notesDirty = !!job && !readOnly && notes.trim() !== savedNotes.trim();
   const { dialog } = useUnsavedChanges(notesDirty);
 
   const trail = [{ label: 'Jobs', href: '/jobs' }];
@@ -70,28 +79,60 @@ export default function JobDetailScreen() {
     );
   }
 
-  /** The update response leaves out the vehicle, client and parts, so keep the ones already loaded. */
-  const patch = async (task: Task, changes: Omit<Changes, 'version'>, done?: string): Promise<boolean> => {
+  /**
+   * Returns why it failed, or null when it was saved.
+   * The update response leaves out the vehicle, client and parts, so keep the ones already loaded.
+   */
+  const patch = async (task: Task, changes: Omit<Changes, 'version'>, done?: string): Promise<string | null> => {
     setBusy(task);
     try {
       const next = await updateJob(job.id, { ...changes, version: job.version });
+      if (changes.notes !== undefined) {
+        // Our own save, as the server stored it: not a change by someone else.
+        lastSaved.current = next.notes ?? '';
+        setNotes((current) => (current === changes.notes ? lastSaved.current : current));
+      }
       setJob((cur) => (cur ? { ...cur, ...next, vehicle: cur.vehicle, client: cur.client, parts: cur.parts } : cur));
       if (done) toast.success(done);
-      return true;
+      return null;
     } catch (e) {
-      if (e instanceof ApiError && e.isVersionConflict) {
-        await reload();
-        toast.error('Someone else changed this job. It’s up to date now; try again.');
-      } else toast.error(errorMessage(e, 'The change wasn’t saved.'));
-      return false;
+      if (!(e instanceof ApiError && e.isVersionConflict)) {
+        // Refused by the server, perhaps because the job was closed meanwhile: show how it stands now.
+        if (e instanceof ApiError && e.status === 422) getJob(job.id).then(setJob, () => {});
+        return errorMessage(e, 'The change wasn’t saved.');
+      }
+      try {
+        const fresh = await getJob(job.id);
+        setJob(fresh);
+        const clash = changes.notes !== undefined && (fresh.notes ?? '') !== savedNotes && (fresh.notes ?? '') !== changes.notes;
+        return clash
+          ? 'Someone else changed these notes. Choose what to keep, then save again.'
+          : 'Someone else changed this job. It’s up to date now; check it and try again.';
+      } catch {
+        return 'Someone else changed this job, and their version didn’t load. Check your connection and try again.';
+      }
     } finally {
       setBusy(null);
     }
   };
 
+  /** For changes made on the page itself. Dialogs show the error themselves: a toast would sit behind them. */
+  const patchHere = async (...args: Parameters<typeof patch>): Promise<boolean> => {
+    const problem = await patch(...args);
+    if (problem) toast.error(problem);
+    return !problem;
+  };
+
+  const patchInDialog = async (...args: Parameters<typeof patch>): Promise<boolean> => {
+    setDialogError(null);
+    const problem = await patch(...args);
+    setDialogError(problem);
+    return !problem;
+  };
+
   const saveDetails = async (v: JobValues) => {
     const mileage = wholeNumber(v.mileage) ?? null;
-    const ok = await patch(
+    const ok = await patchInDialog(
       'details',
       {
         type: v.type,
@@ -106,7 +147,11 @@ export default function JobDetailScreen() {
   };
 
   const review = async () => {
-    if (notesDirty && !(await patch('review', { notes }))) return;
+    if (theirNotes !== null) {
+      toast.error('Choose which notes to keep first.');
+      return;
+    }
+    if (notesDirty && !(await patchHere('review', { notes }))) return;
     router.push(`/jobs/${job.id}/complete`);
   };
 
@@ -123,7 +168,7 @@ export default function JobDetailScreen() {
     <>
       <Button
         label="Start work"
-        onPress={() => patch('start', { status: 'in_progress' }, 'Job in progress.')}
+        onPress={() => patchHere('start', { status: 'in_progress' }, 'Job in progress.')}
         loading={busy === 'start'}
         style={isMobile && styles.grow}
       />
@@ -141,13 +186,21 @@ export default function JobDetailScreen() {
       </ListGroup>
     </Section>
   ) : null;
-  const details = <Details job={job} onEdit={readOnly ? undefined : () => setEditing(true)} />;
+  const details = <Details job={job} onEdit={
+        readOnly
+          ? undefined
+          : () => {
+              setDialogError(null);
+              setEditing(true);
+            }
+      } />;
   const work = (
     <>
       <Checklist
         jobId={job.id}
         items={job.checklist_items ?? []}
         readOnly={readOnly}
+        left={job.checklist_acknowledgement}
         onChange={(update) => setJob((cur) => (cur ? { ...cur, checklist_items: update(cur.checklist_items ?? []) } : cur))}
       />
       <Parts
@@ -161,12 +214,18 @@ export default function JobDetailScreen() {
   const record = (
     <>
       <JobNotes
-        value={notes}
+        value={readOnly ? savedNotes : notes}
         dirty={notesDirty}
         saving={busy === 'notes'}
         readOnly={readOnly}
         onChange={setNotes}
-        onSave={() => patch('notes', { notes }, 'Notes saved.')}
+        onSave={() => patchHere('notes', { notes }, 'Notes saved.')}
+        theirs={theirNotes}
+        onResolve={(text) => {
+          setNotes(text);
+          setTheirNotes(null);
+        }}
+        unsaved={readOnly && notes.trim() && notes !== savedNotes ? notes : undefined}
       />
       <Attachments type="work_job" id={job.id} title="Photos and files" emptyMessage="Photos of the work help when the vehicle comes back." files={files} />
     </>
@@ -183,13 +242,14 @@ export default function JobDetailScreen() {
       overlay={
         <>
           {dialog}
-          <EditJobDialog job={job} visible={editing} saving={busy === 'details'} onClose={() => setEditing(false)} onSave={saveDetails} />
+          <EditJobDialog job={job} visible={editing} saving={busy === 'details'} error={dialogError} onClose={() => setEditing(false)} onSave={saveDetails} />
           <CancelJobDialog
             visible={cancelling}
             busy={busy === 'cancel'}
+            error={dialogError}
             onClose={() => setCancelling(false)}
             onConfirm={async (reason) => {
-              if (await patch('cancel', { status: 'cancelled', cancel_reason: reason || null }, 'Job cancelled.')) setCancelling(false);
+              if (await patchInDialog('cancel', { status: 'cancelled', cancel_reason: reason }, 'Job cancelled.')) setCancelling(false);
             }}
           />
         </>
@@ -197,6 +257,7 @@ export default function JobDetailScreen() {
     >
       <ScreenHeader
         title={`${jobTypeLabel(job.type)}, ${formatDate(job.performed_on)}`}
+        pageTitle={[job.vehicle?.plate_display, jobTypeLabel(job.type), formatDate(job.performed_on)].filter(Boolean).join(' ')}
         trail={trail}
         badge={<StatusBadge kind="job" status={job.status} />}
         actions={
@@ -230,7 +291,10 @@ export default function JobDetailScreen() {
         </>
       )}
       {readOnly ? null : (
-        <Button label="Cancel job" icon={ProhibitIcon} variant="dangerGhost" onPress={() => setCancelling(true)} style={styles.cancel} />
+        <Button label="Cancel job" icon={ProhibitIcon} variant="dangerGhost" onPress={() => {
+            setDialogError(null);
+            setCancelling(true);
+          }} style={styles.cancel} />
       )}
     </Screen>
   );
