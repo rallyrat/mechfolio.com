@@ -76,7 +76,7 @@ export default function RemindersIndex() {
               columns={bucket === 'upcoming' ? UPCOMING_COLUMNS : COLUMNS}
               keyOf={(r) => r.id}
               href={(r) => `/vehicles/${r.vehicle_id}/reminders`}
-              renderRow={(r) => <ReminderRow reminder={r} show="email" />}
+              renderRow={(r) => <ReminderRow reminder={r} />}
             />
           ) : (
             <EmptyState {...EMPTY[bucket]} />

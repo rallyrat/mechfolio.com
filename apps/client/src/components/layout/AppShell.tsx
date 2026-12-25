@@ -1,4 +1,4 @@
-import { Stack, Tabs, usePathname, useRouter } from 'expo-router';
+import { Stack, Tabs, usePathname } from 'expo-router';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +25,7 @@ import {
 } from '@/src/components/ui/icons';
 import { Txt } from '@/src/components/ui/Txt';
 import { useResponsive } from '@/src/hooks/useResponsive';
+import { useSignOut } from '@/src/hooks/useSignOut';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { fontFamily, iconSize, layout, radius, spacing } from '@/src/theme/tokens';
 import { colorTransition, type PressState } from '@/src/theme/web';
@@ -93,9 +94,9 @@ function SideLink({ item, active, compact }: { item: NavItem; active: boolean; c
 function Sidebar({ compact }: { compact: boolean }) {
   const { colors } = useTheme();
   const pathname = usePathname();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, isDeveloper, logout } = useAuth();
+  const { user, isDeveloper } = useAuth();
+  const signOut = useSignOut();
   const link = useLinkProps();
   // The rail keeps daily destinations only; administration sits one tap away under More.
   const more: NavItem = { href: '/more', label: 'More', icon: SquaresFourIcon, match: /^\/more/ };
@@ -155,10 +156,7 @@ function Sidebar({ compact }: { compact: boolean }) {
           <IconButton
             icon={SignOutIcon}
             label="Sign out"
-            onPress={async () => {
-              await logout();
-              router.replace('/(auth)/login');
-            }}
+            onPress={signOut}
           />
         </View>
       ) : null}

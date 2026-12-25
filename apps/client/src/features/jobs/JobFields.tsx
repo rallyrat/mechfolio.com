@@ -3,8 +3,9 @@ import React from 'react';
 import type { JobType, OdometerUnit } from '@/src/api/types';
 import { DateField } from '@/src/components/ui/DateField';
 import { SegmentedControl } from '@/src/components/ui/SegmentedControl';
+import { Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
-import { type useForm, wholeNumber } from '@/src/hooks/useForm';
+import { NOT_WHOLE, type useForm, wholeNumber } from '@/src/hooks/useForm';
 import { formatDistance, todayIso } from '@/src/utils/format';
 
 export const JOB_TYPES: { value: JobType; label: string }[] = [
@@ -21,7 +22,7 @@ export const emptyJob = (): JobValues => ({ type: 'service', performed_on: today
 export function checkJob(v: JobValues): Partial<Record<keyof JobValues, string>> {
   return {
     performed_on: v.performed_on ? undefined : 'Choose a date.',
-    mileage: Number.isNaN(wholeNumber(v.mileage)) ? 'Use numbers only.' : undefined,
+    mileage: Number.isNaN(wholeNumber(v.mileage)) ? NOT_WHOLE : undefined,
   };
 }
 
@@ -40,6 +41,11 @@ export function JobFields({
     <>
       <SegmentedControl label="Type of job" showLabel options={JOB_TYPES} value={values.type} onChange={set('type')} />
       <DateField label="Date" required value={values.performed_on} onChange={set('performed_on')} error={errors.performed_on} />
+      {values.performed_on > todayIso() ? (
+        <Notice tone="warning" title="This date is in the future">
+          You can save the job, but it can’t be completed before that day.
+        </Notice>
+      ) : null}
       <TextField
         label="Mileage"
         value={values.mileage}

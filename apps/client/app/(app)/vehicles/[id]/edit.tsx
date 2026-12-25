@@ -11,7 +11,7 @@ import { ErrorState, Notice } from '@/src/components/ui/States';
 import { useToast } from '@/src/components/ui/Toast';
 import { useVehicle } from '@/src/features/vehicles/VehicleContext';
 import { checkVehicle, emptyVehicle, updatePayload, vehicleAlias, VehicleFields, vehicleValues } from '@/src/features/vehicles/VehicleFields';
-import { useForm } from '@/src/hooks/useForm';
+import { conflictMessage, useForm } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 import { errorMessage } from '@/src/utils/errors';
@@ -27,7 +27,7 @@ export default function EditVehicleScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const form = useForm(emptyVehicle);
-  const { values, reset, check, fail, error, setError, dirty } = form;
+  const { values, reset, merge, check, fail, error, setError, dirty } = form;
   const { dialog, release } = useUnsavedChanges(dirty);
 
   const load = useCallback(async () => {
@@ -45,19 +45,27 @@ export default function EditVehicleScreen() {
     load();
   }, [load]);
 
+  const conflict = async () => {
+    try {
+      const v = await getVehicle(vehicleId);
+      setVehicle(v);
+      setError(conflictMessage('vehicle', merge(vehicleValues(v))));
+    } catch (e) {
+      fail(e, 'Someone else changed this vehicle, and their version didn’t load.');
+    }
+  };
+
   const save = async () => {
     if (!vehicle || !check(checkVehicle(values))) return;
     setSaving(true);
     try {
-      await updateVehicle(vehicleId, { ...updatePayload(values), version: vehicle.version });
+      await updateVehicle(vehicleId, { ...updatePayload(values, vehicle), version: vehicle.version });
       await reloadRecord();
       toast.success('Vehicle updated.');
       release(() => (router.canGoBack() ? router.back() : router.replace(`/vehicles/${vehicleId}`)));
     } catch (e) {
-      if (e instanceof ApiError && e.isVersionConflict) {
-        await load();
-        setError('Someone else changed this vehicle. Their version is shown now; make your changes again.');
-      } else fail(e, 'The changes weren’t saved.', vehicleAlias);
+      if (e instanceof ApiError && e.isVersionConflict) await conflict();
+      else fail(e, 'The changes weren’t saved.', vehicleAlias);
     } finally {
       setSaving(false);
     }
@@ -80,7 +88,7 @@ export default function EditVehicleScreen() {
         ]}
       />
       {vehicle ? (
-        <VehicleFields form={form} unit={vehicle.odometer_unit} />
+        <VehicleFields form={form} unit={vehicle.odometer_unit} reading={vehicle.odometer_value} />
       ) : loadError ? (
         <ErrorState message={loadError} onRetry={load} />
       ) : (

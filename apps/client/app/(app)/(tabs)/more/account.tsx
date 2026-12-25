@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
 import { updateAccount } from '@/src/api/account';
@@ -12,14 +11,15 @@ import { Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
 import { useToast } from '@/src/components/ui/Toast';
 import { useForm } from '@/src/hooks/useForm';
+import { useSignOut } from '@/src/hooks/useSignOut';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
 const start = { alignSelf: 'flex-start' } as const;
 
 export default function AccountScreen() {
-  const { user, logout } = useAuth();
-  const router = useRouter();
+  const { user } = useAuth();
+  const signOut = useSignOut();
   const [nameDirty, setNameDirty] = useState(false);
   const [passwordDirty, setPasswordDirty] = useState(false);
   const { dialog } = useUnsavedChanges(nameDirty || passwordDirty);
@@ -50,10 +50,7 @@ export default function AccountScreen() {
         label="Sign out"
         variant="secondary"
         style={start}
-        onPress={async () => {
-          await logout();
-          router.replace('/(auth)/login');
-        }}
+        onPress={signOut}
       />
     </Screen>
   );

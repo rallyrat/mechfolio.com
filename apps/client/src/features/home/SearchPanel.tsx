@@ -101,7 +101,7 @@ function MobileBoard() {
   return (
     <>
       <OpenJobs workshop={workshop} limit={4} />
-      <NextServices workshop={workshop} limit={3} />
+      <NextServices limit={3} />
     </>
   );
 }

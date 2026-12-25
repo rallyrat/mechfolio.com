@@ -75,6 +75,9 @@ export type ServiceSchedule = {
   revision: number;
 };
 
+/** A vehicle's next service, whether or not the client can be emailed about it. */
+export type ServiceDue = ServiceSchedule & { next_due_on: string; vehicle: Vehicle };
+
 export type WorkJob = {
   id: number;
   vehicle_id: number;

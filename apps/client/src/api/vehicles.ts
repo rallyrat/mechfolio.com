@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { Paginated, Vehicle } from './types';
+import type { Paginated, ServiceDue, Vehicle } from './types';
 
 export async function listVehicles(params?: {
   client_id?: number;
@@ -12,6 +12,16 @@ export async function listVehicles(params?: {
   if (params?.page) search.set('page', String(params.page));
   const qs = search.toString();
   const { data } = await apiRequest<Paginated<Vehicle>>(`/vehicles${qs ? `?${qs}` : ''}`);
+  return data;
+}
+
+/** Next services, soonest first. `due_before` is YYYY-MM-DD. */
+export async function listServicesDue(params?: { due_before?: string; page?: number }) {
+  const search = new URLSearchParams();
+  if (params?.due_before) search.set('due_before', params.due_before);
+  if (params?.page) search.set('page', String(params.page));
+  const qs = search.toString();
+  const { data } = await apiRequest<Paginated<ServiceDue>>(`/service-schedules${qs ? `?${qs}` : ''}`);
   return data;
 }
 

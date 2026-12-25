@@ -22,7 +22,7 @@ import { useResource } from '@/src/hooks/useResource';
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { spacing } from '@/src/theme/tokens';
 import { errorMessage } from '@/src/utils/errors';
-import { formatDate, formatDistance, formatQuantity, jobTypeLabel } from '@/src/utils/format';
+import { formatDate, formatDistance, formatQuantity, jobTypeLabel, todayIso } from '@/src/utils/format';
 
 const MIN_REASON = 3;
 
@@ -97,7 +97,13 @@ export default function CompleteJobScreen() {
         mileage_correction_reason: mileageReason.trim() || undefined,
       });
       const next = done.type === 'service' && resets ? done.vehicle?.service_schedule?.next_due_on : null;
-      toast.success(next ? `Job completed. Next service ${formatDate(next)}.` : 'Job completed.');
+      toast.success(
+        !next
+          ? 'Job completed.'
+          : next.slice(0, 10) < todayIso()
+            ? `Job completed. The next service was due ${formatDate(next)}.`
+            : `Job completed. Next service ${formatDate(next)}.`,
+      );
       router.dismissTo(`/jobs/${jobId}`);
     } catch (e) {
       setError(errorMessage(e, 'The job wasn’t completed.'));
@@ -113,6 +119,12 @@ export default function CompleteJobScreen() {
       footer={<FormFooter label="Complete job" onSave={submit} onCancel={goBack} saving={saving} />}
     >
       <ScreenHeader title="Review and complete" subtitle="Once completed, the job can’t be edited." trail={trail} />
+
+      {job.performed_on.slice(0, 10) > todayIso() ? (
+        <Notice tone="warning" title={`This job is dated ${formatDate(job.performed_on)}, which is in the future`}>
+          Go back and change the date before completing it.
+        </Notice>
+      ) : null}
 
       {job.vehicle ? (
         <ListGroup>
@@ -159,7 +171,7 @@ export default function CompleteJobScreen() {
               value={mileageReason}
               onChangeText={setMileageReason}
               placeholder="Last reading was typed wrong"
-              hint="Not needed when this job is older than the last completed one."
+              hint="Not needed for work older than the last completed job, or from before the vehicle was added. The odometer then stays as it is."
             />
           </Panel>
         </Section>
@@ -189,8 +201,8 @@ export default function CompleteJobScreen() {
               label="Schedule the next service"
               hint={
                 willRemind
-                  ? 'Counts from this job’s date and schedules a reminder for the client. Turn off for partial work.'
-                  : 'Counts from this job’s date. Turn off for partial work.'
+                  ? 'Counts from the latest service and schedules a reminder for the client. Turn off for partial work.'
+                  : 'Counts from the latest service. Turn off for partial work.'
               }
               value={resets}
               onChange={setResets}

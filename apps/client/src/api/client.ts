@@ -112,10 +112,10 @@ async function buildHeaders(jsonBody: boolean, extra?: HeadersInit): Promise<Hea
   return headers;
 }
 
-let onSessionEnded: (() => void) | null = null;
+let onSessionEnded: ((whileLoading: boolean) => void) | null = null;
 
-/** Called when loading data shows that the sign-in is no longer valid. */
-export function setSessionEndedHandler(handler: (() => void) | null): void {
+/** Called when a request shows that the sign-in is no longer valid: while loading data, or while saving. */
+export function setSessionEndedHandler(handler: ((whileLoading: boolean) => void) | null): void {
   onSessionEnded = handler;
 }
 
@@ -166,8 +166,7 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    // A failed save stays on its form, so nothing typed is lost. See errorMessage.
-    if (response.status === 401 && method === 'GET') onSessionEnded?.();
+    if (response.status === 401 && !path.startsWith('/auth/')) onSessionEnded?.(method === 'GET');
     const errBody = (parsed ?? { message: response.statusText }) as ApiErrorBody;
     throw new ApiError(
       errBody.message || 'Request failed',

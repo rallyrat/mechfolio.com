@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
 import type { WorkJob } from '@/src/api/types';
 import { Button } from '@/src/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/src/components/ui/ConfirmDialog';
+import { Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
 import { checkJob, JobFields, type JobValues } from '@/src/features/jobs/JobFields';
-import { useForm } from '@/src/hooks/useForm';
+import { conflictMessage, useForm } from '@/src/hooks/useForm';
 import { useResponsive } from '@/src/hooks/useResponsive';
+import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
 import { spacing } from '@/src/theme/tokens';
 
 const valuesOf = (job: WorkJob): JobValues => ({
@@ -21,18 +23,23 @@ export function EditJobDialog({
   job,
   visible,
   saving,
+  error,
   onClose,
   onSave,
 }: {
   job: WorkJob;
   visible: boolean;
   saving: boolean;
+  /** Why the last save failed. Shown here because a toast would sit behind the dialog. */
+  error: string | null;
   onClose: () => void;
   onSave: (values: JobValues) => void;
 }) {
   const { height, isMobile } = useResponsive();
   const form = useForm(valuesOf(job));
-  const { reset, check, values } = form;
+  const { reset, merge, check, setError, values, dirty } = form;
+  const { dialog, leave } = useUnsavedChanges(visible && dirty);
+  const close = () => leave(onClose);
 
   useEffect(() => {
     if (visible) reset(valuesOf(job));
@@ -40,18 +47,42 @@ export function EditJobDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  // Someone else changed the details while this was open: show theirs beside what was typed.
+  const saved = JSON.stringify(valuesOf(job));
+  const seen = useRef(saved);
+  useEffect(() => {
+    if (saving) return;
+    if (visible && saved !== seen.current) setError(conflictMessage('job', merge(JSON.parse(saved) as JobValues)));
+    seen.current = saved;
+  }, [merge, saved, saving, setError, visible]);
+
+  const notice = form.error ?? error;
   const save = <Button key="save" label="Save details" onPress={() => check(checkJob(values)) && onSave(values)} loading={saving} block={isMobile} />;
-  const cancel = <Button key="cancel" label="Cancel" variant="secondary" onPress={onClose} block={isMobile} />;
+  const cancel = <Button key="cancel" label="Cancel" variant="secondary" onPress={close} block={isMobile} />;
   return (
-    <Dialog visible={visible} title="Job details" onClose={onClose} footer={isMobile ? [save, cancel] : [cancel, save]}>
+    <Dialog visible={visible} title="Job details" onClose={close} footer={isMobile ? [save, cancel] : [cancel, save]}>
       <ScrollView style={{ maxHeight: height * 0.55 }} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="handled">
         <JobFields form={form} unit={job.mileage_unit ?? job.vehicle?.odometer_unit ?? 'km'} lastReading={job.vehicle?.odometer_value} />
       </ScrollView>
+      {notice ? <Notice tone="error">{notice}</Notice> : null}
+      {dialog}
     </Dialog>
   );
 }
 
-export function CancelJobDialog({ visible, busy, onClose, onConfirm }: { visible: boolean; busy: boolean; onClose: () => void; onConfirm: (reason: string) => void }) {
+export function CancelJobDialog({
+  visible,
+  busy,
+  error,
+  onClose,
+  onConfirm,
+}: {
+  visible: boolean;
+  busy: boolean;
+  error: string | null;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
   const [reason, setReason] = useState('');
   return (
     <ConfirmDialog
@@ -66,6 +97,7 @@ export function CancelJobDialog({ visible, busy, onClose, onConfirm }: { visible
       onConfirm={() => onConfirm(reason.trim())}
     >
       <TextField label="Reason" value={reason} onChangeText={setReason} placeholder="Client didn’t bring the car" />
+      {error ? <Notice tone="error">{error}</Notice> : null}
     </ConfirmDialog>
   );
 }

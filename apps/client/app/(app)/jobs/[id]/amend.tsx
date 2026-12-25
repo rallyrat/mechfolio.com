@@ -11,11 +11,11 @@ import { ListSkeleton } from '@/src/components/ui/Skeleton';
 import { ErrorState, Notice } from '@/src/components/ui/States';
 import { TextField } from '@/src/components/ui/TextField';
 import { useToast } from '@/src/components/ui/Toast';
-import { useForm, wholeNumber } from '@/src/hooks/useForm';
+import { NOT_WHOLE, useForm, wholeNumber } from '@/src/hooks/useForm';
 import { useGoBack } from '@/src/hooks/useGoBack';
 import { useResource } from '@/src/hooks/useResource';
 import { useUnsavedChanges } from '@/src/hooks/useUnsavedChanges';
-import { formatDate, jobTypeLabel, vehicleTitle } from '@/src/utils/format';
+import { formatDate, jobTypeLabel, todayIso, vehicleTitle } from '@/src/utils/format';
 
 const EMPTY = { reason: '', performed_on: '', mileage: '', notes: '' };
 
@@ -48,12 +48,13 @@ export default function AmendJobScreen() {
     const mileage = wholeNumber(values.mileage);
     const ok = check({
       reason: values.reason.trim().length < 3 ? 'Say what is being corrected and why.' : undefined,
-      mileage: Number.isNaN(mileage) ? 'Use numbers only.' : undefined,
+      mileage: Number.isNaN(mileage) ? NOT_WHOLE : undefined,
+      performed_on: values.performed_on > todayIso() ? 'Enter the date the work was done. This one is in the future.' : undefined,
     });
     if (!ok) return;
     setSaving(true);
     try {
-      // Send only what changed: the server lowers the vehicle's odometer whenever a mileage is sent.
+      // Only what changed, so a corrected note never touches the odometer or the next service.
       await amendJob(job.id, {
         reason: values.reason.trim(),
         ...(values.notes !== (job.notes ?? '') ? { notes: values.notes } : null),
@@ -125,7 +126,7 @@ export default function AmendJobScreen() {
             inputMode="numeric"
             suffix={job.mileage_unit ?? 'km'}
             error={errors.mileage}
-            hint="A lower mileage also lowers the vehicle’s odometer."
+            hint="The vehicle’s odometer follows if this is its latest reading."
           />
           <TextField label="Notes" value={values.notes} onChangeText={set('notes')} multiline error={errors.notes} />
         </Panel>

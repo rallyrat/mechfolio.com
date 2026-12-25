@@ -1,6 +1,6 @@
 import React from 'react';
 
-import type { Client, ReminderDelivery, Vehicle, WorkJob } from '@/src/api/types';
+import type { Client, ReminderDelivery, ServiceDue, Vehicle, WorkJob } from '@/src/api/types';
 import { ListRow } from '@/src/components/ui/ListRow';
 import { RegPlate } from '@/src/components/ui/RegPlate';
 import { StatusBadge } from '@/src/components/ui/StatusBadge';
@@ -69,29 +69,43 @@ export function JobRow({ job, vehicle = true }: { job: WorkJob; vehicle?: boolea
   );
 }
 
-type ReminderProps = {
-  reminder: ReminderDelivery;
-  /** `service`: how soon the car is due. `email`: what is happening with the reminder. */
-  show: 'service' | 'email';
-};
-
-export function ReminderRow({ reminder: r, show }: ReminderProps) {
+/** How soon a car is due, and whom to call when no email will go out. */
+export function ServiceRow({ service: s }: { service: ServiceDue }) {
   const { isMobile } = useResponsive();
-  const soon = dueSoon(r.due_on);
+  const soon = dueSoon(s.next_due_on);
+  const badge = soon ? <StatusBadge kind="custom" tone={soon.tone} label={soon.label} /> : undefined;
+  const client = s.vehicle.client;
+  const silent = !client?.email ? 'No email' : client.service_email_preference === 'disabled' ? 'Opted out of emails' : null;
+  return (
+    <ListRow
+      href={`/vehicles/${s.vehicle_id}`}
+      testID={`service-${s.vehicle_id}`}
+      leading={<RegPlate value={s.vehicle.plate_display} />}
+      title={vehicleName(s.vehicle)}
+      subtitle={[
+        join(`Due ${formatDate(s.next_due_on)}`, client && clientDisplayName(client)),
+        silent && (client?.phone ? `${silent}: call ${client.phone}` : `${silent}, no phone number`),
+      ]
+        .filter(Boolean)
+        .join('\n')}
+      subtitleLines={3}
+      meta={isMobile ? undefined : badge}
+      below={isMobile ? badge : undefined}
+    />
+  );
+}
+
+export function ReminderRow({ reminder: r }: { reminder: ReminderDelivery }) {
+  const { isMobile } = useResponsive();
   const pending = r.status === 'pending' || r.status === 'claimed';
-  const badge =
-    show === 'service' ? (
-      soon ? <StatusBadge kind="custom" tone={soon.tone} label={soon.label} /> : undefined
-    ) : pending && !isReminderOverdue(r) ? undefined : (
-      <StatusBadge kind="reminder" reminder={r} />
-    );
+  const badge = pending && !isReminderOverdue(r) ? undefined : <StatusBadge kind="reminder" reminder={r} />;
   return (
     <ListRow
       href={`/vehicles/${r.vehicle_id}/reminders`}
       leading={r.vehicle ? <RegPlate value={r.vehicle.plate_display} /> : undefined}
       title={r.vehicle ? vehicleName(r.vehicle) : `Vehicle ${r.vehicle_id}`}
       subtitle={
-        show === 'email' && pending
+        pending
           ? `Service due ${formatDate(r.due_on)}\n${reminderTiming(r)}`
           : join(`Due ${formatDate(r.due_on)}`, r.client && clientDisplayName(r.client))
       }
