@@ -18,6 +18,7 @@ use App\Services\ReminderDispatchService;
 use App\Services\WorkJobWorkflowService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -256,6 +257,24 @@ class ServiceReminderTest extends TestCase
         $this->travelTo('2027-11-23 23:30:00');
         $this->dispatchReminders();
         Mail::assertSentCount(1);
+    }
+
+    /** Replies go to the garage once, not also to the address that staff emails use. */
+    public function test_replies_go_to_the_garage_or_to_the_default_when_it_has_no_email(): void
+    {
+        config(['mail.reply_to' => ['address' => 'office@example.com', 'name' => 'Office']]);
+        $delivery = ReminderDelivery::query()->where('vehicle_id', $this->servicedCar()->id)->sole();
+        $replyTo = function (?string $garageEmail) use ($delivery): array {
+            GarageSettings::current()->update(['email' => $garageEmail]);
+            // The real mailer, without sending: the fake one leaves out the default reply address.
+            $sent = (new MailManager($this->app))->mailer('array')->to('client@example.com')
+                ->send(new ServiceReminderMail($delivery, GarageSettings::current()->refresh()));
+
+            return array_map(fn ($a) => $a->toString(), $sent->getOriginalMessage()->getReplyTo());
+        };
+
+        $this->assertSame(['"Zammit & Sons\' Garage" <garage@example.com>'], $replyTo('garage@example.com'));
+        $this->assertSame(['"Office" <office@example.com>'], $replyTo(null));
     }
 
     public function test_the_garage_gets_a_copy_without_the_opt_out_link(): void
