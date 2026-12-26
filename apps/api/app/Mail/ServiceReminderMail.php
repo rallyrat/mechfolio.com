@@ -12,6 +12,8 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
+use Symfony\Component\Mime\Address as SymfonyAddress;
+use Symfony\Component\Mime\Email;
 
 class ServiceReminderMail extends Mailable
 {
@@ -36,8 +38,11 @@ class ServiceReminderMail extends Mailable
         return new Envelope(
             // Clients know the garage, not Mechfolio.
             from: new Address((string) config('mail.from.address'), $this->garage->garage_name),
-            replyTo: filled($this->garage->email) ? [new Address($this->garage->email, $this->garage->garage_name)] : [],
             subject: ($this->isCopy ? 'Copy: ' : '')."{$plate}: {$verb} {$this->dueOn()}",
+            // Replaces the default reply address. The envelope's own `replyTo` would be added next to it.
+            using: filled($this->garage->email)
+                ? fn (Email $message) => $message->replyTo(new SymfonyAddress($this->garage->email, (string) $this->garage->garage_name))
+                : [],
         );
     }
 
